@@ -1072,7 +1072,9 @@ with tab_props:
             pick_g = c1.selectbox("Game", games, key="props_game")
             books = [research.CONSENSUS] + sorted({research.book_name(x) for x in b.book.unique()})
             pick_b = c2.selectbox("Sportsbook", books, key="props_book")
-            pick_s = c3.selectbox("Sort by", ["Biggest difference", "Sportsbook", "Player"], key="props_sort")
+            pick_s = c3.selectbox("Sort by", ["Best bets", "Biggest edge", "Sportsbook", "Player"], key="props_sort_v2",
+                                  help="Best bets: leans passing every check (edge 8–35 pts, 4+ books, a price, every "
+                                       "projection agreeing) first, ranked by expected return.")
             pick_f = c4.selectbox("Show", ["Every prop", "Leans only (8+ pts, both sides)", "Under leans", "Over / Yes leans"],
                                   key="props_show_v2", help="Leans = the model differs from the market by 8+ points.")
             p_started = st.toggle("Include games already started", False, key="props_started",
@@ -1125,6 +1127,11 @@ with tab_props:
                             votes.append(int((v_ > _ln[i]) == (sd == "Over")))
                     return f"{sum(votes)} of {len(votes)}"
                 view.insert(view.columns.get_loc("BettingPros") + 1, "Agree", [_agree(i) for i in view.index])
+                if pick_s == "Best bets":
+                    view = research.best_bets_order(view)          # again, now that Agree is known
+                    _n_ok = int((view.get("Checks", pd.Series(dtype=str)) == "✓").sum())
+                    st.caption(f"**{_n_ok} bets pass every check** (✓ in Checks) — they're at the top, best expected return first. "
+                               "Leans that miss a check follow, with the reason.")
             if view.empty:
                 st.info("No props match these filters.")
             else:
@@ -1136,8 +1143,10 @@ with tab_props:
                     "Model %": st.column_config.NumberColumn("Model %", format="%.0f%%", help="Model's chance of the Over (or Yes)."),
                     "Book %": st.column_config.NumberColumn("Book %", format="%.0f%%", help="The book's chance of the Over (or Yes) with its margin removed."),
                     "Fair %": st.column_config.NumberColumn("Fair %", format="%.0f%%", help="Calibrated chance of the Over: 30% model, 70% market. The model alone runs too far from 50% — this matched results best in weeks 6–9."),
-                    "Difference": st.column_config.NumberColumn("Difference", format="%+.1f", help="Model % − Book %, in percentage points."),
+                    "Edge": st.column_config.NumberColumn("Edge", format="%.1f", help="How far the model is from the market, in percentage points, toward the side in Lean. Bigger = stronger for Overs and Unders alike."),
                     "Lean": st.column_config.Column("Lean", help="Model differs from the market by 8+ points (★ = 15+). Smaller gaps lost money in testing, so no bet is suggested."),
+                    "Checks": st.column_config.Column("Checks", help="✓ = edge 8–35 pts, 4+ books quote it, a price at the same line, every projection agrees. ✗ names what's missing."),
+                    "Exp. return %": st.column_config.NumberColumn("Exp. return %", format="%+.1f", help="Return per $1 at the bet odds if Fair % is right. Optimistic — the long-run edge in past seasons was a few percent."),
                     "Bet": st.column_config.Column("Bet", help="The side the model leans to (blank when it doesn't differ enough from the book)."),
                     "FantasyPros": st.column_config.NumberColumn("FantasyPros", format="%.1f", help="FantasyPros' projection for this stat."),
                     "BettingPros": st.column_config.NumberColumn("BettingPros", format="%.1f", help="BettingPros' projection (load it below)."),
@@ -1146,7 +1155,7 @@ with tab_props:
                                                               help="Best price for that side among your sportsbooks (all-books view) or this book's price."),
                     "Best book": st.column_config.Column("Best book", help="Where that price is."),
                     "Bet slip": st.column_config.LinkColumn("Bet slip", display_text="Slip ↗", help="Opens the book with this bet added to the betslip. You review and place it in the book yourself — BeatNFL never places bets."),
-                    "_key": None, "_side": None},
+                    "_key": None, "_side": None, "_nbooks": None, "_line_moved": None},
                     height=min(700, 38 + 35 * len(view)))
                 picked = view.iloc[sel.selection.rows] if sel and sel.selection.rows else view.iloc[0:0]
                 a1, a2 = st.columns([1.3, 3], vertical_alignment="center")

@@ -408,7 +408,7 @@ def _odds(v) -> str:
     return f"+{v}" if v > 0 else str(v)
 
 
-def props_view(b: pd.DataFrame, game: str | None = None, book: str = CONSENSUS, sort: str = "Biggest difference",
+def props_view(b: pd.DataFrame, game: str | None = None, book: str = CONSENSUS, sort: str = "Best bets",
                books: list | None = None, include_started: bool = False) -> pd.DataFrame:
     """One readable row per player/prop (consensus across books) or per book.
 
@@ -468,6 +468,7 @@ def props_view(b: pd.DataFrame, game: str | None = None, book: str = CONSENSUS, 
     # the recommended side only: its best price (all-books view) or this book's price, and its betslip
     cons = "best_over" in d
     sides, bet_txt, bet_odds, bet_book, bet_slip = [], [], [], [], []
+    bet_ln = {}
     for i in d.index:
         lab = label(i)
         side = "Yes" if lab.startswith("Yes") else "Over" if lab.startswith("Over") else "Under" if lab.startswith("Under") else ""
@@ -478,6 +479,7 @@ def props_view(b: pd.DataFrame, game: str | None = None, book: str = CONSENSUS, 
         over = side in ("Over", "Yes")
         ln = d.at[i, "best_line"] if cons and pd.notna(d.at[i, "best_line"]) else d.at[i, "line"]
         bet_txt.append("Yes — anytime TD" if side == "Yes" else f"{side} {ln:g}")
+        bet_ln[i] = ln
         if cons:
             bet_odds.append(d.at[i, "best_over" if over else "best_under"])
             bk = d.at[i, "over_book" if over else "under_book"]
@@ -497,7 +499,7 @@ def props_view(b: pd.DataFrame, game: str | None = None, book: str = CONSENSUS, 
         "Book %": (d.book_p_over * 100).round(1).values,
         "Fair %": [np.nan if s == "any_td" else round(float(fair_prob(m, b_)) * 100, 1) if pd.notna(m) and pd.notna(b_) else np.nan
                    for s, m, b_ in zip(d.stat, d.model_p_over, d.book_p_over)],
-        "Difference": diff.round(1).values,
+        "Edge": diff.abs().round(1).values,
         "Lean": [label(i) for i in d.index],
         "Bet": bet_txt,
         "Bet odds": bet_odds,
@@ -506,14 +508,66 @@ def props_view(b: pd.DataFrame, game: str | None = None, book: str = CONSENSUS, 
         "_key": [f"{a}|{b_}|{c}" for a, b_, c in zip(d.game, d.player, d.stat)],
         "_side": sides,
         "_diff": diff.abs().values, "_book": d.Book.values,
+        "_nbooks": (d.books.values if "books" in d else np.ones(len(d))),
+        "_line_moved": [bool(i in bet_ln and pd.notna(bet_ln[i]) and pd.notna(l) and abs(bet_ln[i] - l) > 1e-9)
+                        for i, l in zip(d.index, d.line)],
     })
-    if sort == "Sportsbook":
+    # expected return of the recommended side at its bet price, if Fair % is right (not for anytime TD)
+    fair_o = out["Fair %"] / 100
+    fair_side = np.where(out._side == "Over", fair_o, np.where(out._side == "Under", 1 - fair_o, np.nan))
+    decs = pd.Series([_dec(o) if pd.notna(o) else np.nan for o in out["Bet odds"]], index=out.index)
+    out.insert(out.columns.get_loc("Bet odds") + 1, "Exp. return %", np.round((fair_side * decs - 1) * 100, 1))
+    if sort == "Best bets":
+        out = best_bets_order(out)
+    elif sort == "Sportsbook":
         out = out.sort_values(["_book", "Game", "Player"])
     elif sort == "Player":
         out = out.sort_values(["Player", "Prop", "_book"])
     else:
         out = out.sort_values("_diff", ascending=False, na_position="last")
     return out.drop(columns=["_diff", "_book"]).reset_index(drop=True)
+
+
+BEST_MAX_GAP = 35.0   # past this the model is more often missing news than right
+BEST_MIN_BOOKS = 4
+
+
+def best_bets_order(v: pd.DataFrame) -> pd.DataFrame:
+    """Best bets first: leans (8+ pts, either side) that pass every check — gap under 35 pts, quoted by 4+ books,
+    a price to bet, and every other projection agreeing (when the Agree column is there) — ranked by expected
+    return; then the leans that miss a check, then everything else. Adds a ✓ column naming any check missed."""
+    if v.empty:
+        return v
+    side = v["_side"].isin(["Over", "Under"])
+    gap = v["_diff"] if "_diff" in v else v["Edge"]
+    nb = v["_nbooks"] if "_nbooks" in v else pd.Series(BEST_MIN_BOOKS, index=v.index)
+    miss = []
+    for i in v.index:
+        m = []
+        if not side[i]:
+            miss.append(None); continue
+        if gap[i] > BEST_MAX_GAP:
+            m.append("gap 35+")
+        if nb[i] < BEST_MIN_BOOKS:
+            m.append(f"{int(nb[i])} book" + ("s" if nb[i] != 1 else ""))
+        if pd.isna(v.at[i, "Bet odds"]):
+            m.append("no price")
+        if "_line_moved" in v and v.at[i, "_line_moved"]:
+            m.append("line differs")             # Fair % and the return are for the consensus line, not the bet's
+        if "Agree" in v and isinstance(v.at[i, "Agree"], str) and " of " in v.at[i, "Agree"]:
+            a, n = v.at[i, "Agree"].split(" of ")
+            if a != n:
+                m.append("not all agree")
+        miss.append(m)
+    tier = [2 if m is None else (0 if not m else 1) for m in miss]
+    chk = ["" if m is None else ("✓" if not m else "✗ " + ", ".join(m)) for m in miss]
+    v = v.assign(_tier=tier, _er=v["Exp. return %"].fillna(-999))
+    if "Checks" in v:
+        v["Checks"] = chk
+    else:
+        v.insert(v.columns.get_loc("Lean") + 1, "Checks", chk)
+    return v.sort_values(["_tier", "_er", "_diff" if "_diff" in v else "Edge"],
+                         ascending=[True, False, False]).drop(columns=["_tier", "_er"])
 
 
 # ------------------------------------------------------------------ FantasyPros stat lines in forecasts

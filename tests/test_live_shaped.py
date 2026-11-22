@@ -237,7 +237,7 @@ def test_app_every_button(live, monkeypatch):
         assert not any("Unexpected" in e or "Traceback" in e for e in errs), f"{lab}: {errs}"
 
     # props controls: pick a game, a sportsbook, each sort order, and the disagreement filter
-    for key, pick in (("props_game", 1), ("props_book", 1), ("props_sort", 1), ("props_sort", 2)):
+    for key, pick in (("props_game", 1), ("props_book", 1), ("props_sort_v2", 1), ("props_sort_v2", 2), ("props_sort_v2", 0)):
         sb = at.selectbox(key=key)
         sb.set_value(sb.options[min(pick, len(sb.options) - 1)]).run()
         assert not at.exception, f"{key}: {[e.value for e in at.exception]}"

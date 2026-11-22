@@ -1461,3 +1461,25 @@ def test_parlay_suggest_rules():
     under_only = s[s.Parlay.str.contains("A Under")]
     assert (under_only.Book == "FanDuel").all()            # Unders pay more at FanDuel (−105) → priced there
     assert parlay.suggest(b, ["draftkings"], include_started=False, now=pd.Timestamp("2100-01-01", tz="UTC")).empty
+
+
+def test_props_best_bets_order():
+    from beatnfl import research
+    rows = []
+    # (player, model_p, book_p, n_books): a strong Under, a weaker Over, a 40-pt blind spot, a 1-book line, no lean
+    spec = [("U", 0.25, 0.50, 5), ("O", 0.62, 0.50, 5), ("Blind", 0.90, 0.50, 5), ("One", 0.75, 0.50, 1), ("Flat", 0.51, 0.50, 5)]
+    for p, mp, bp, nb in spec:
+        for k in range(nb):
+            rows.append({"game": f"G{p}", "player": p, "stat": "rec_yds", "line": 40.5, "book": ["draftkings", "fanduel", "betmgm", "fanatics", "espnbet"][k],
+                         "price": -110, "under_price": -110, "model_p_over": mp, "book_p_over": bp, "model_pred": 40,
+                         "commence": "2099-01-01T18:00:00Z"})
+    v = research.props_view(pd.DataFrame(rows))
+    assert list(v.Player[:2]) == ["U", "O"]                          # passing bets first, Under included, best return first
+    assert (v.Edge >= 0).all() and v.set_index("Player").at["U", "Edge"] == 25.0
+    c = v.set_index("Player").Checks
+    assert c["U"] == "✓" and c["O"] == "✓" and "gap 35+" in c["Blind"] and "1 book" in c["One"] and c["Flat"] == ""
+    assert list(v.Player)[-1] == "Flat"
+    er = v.set_index("Player")["Exp. return %"]
+    assert er["U"] > er["O"] > 0
+    v2 = research.best_bets_order(v.assign(Agree=["2 of 2", "1 of 2", "", "", ""]))
+    assert list(v2.Player[:1]) == ["U"] and "not all agree" in v2.set_index("Player").at["O", "Checks"]
