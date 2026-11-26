@@ -1483,3 +1483,22 @@ def test_props_best_bets_order():
     assert er["U"] > er["O"] > 0
     v2 = research.best_bets_order(v.assign(Agree=["2 of 2", "1 of 2", "", "", ""]))
     assert list(v2.Player[:1]) == ["U"] and "not all agree" in v2.set_index("Player").at["O", "Checks"]
+
+
+def test_fp_in_props_lean_and_fair():
+    from beatnfl import research
+    class PM:
+        def prob_over(self, stat, pred, line, calibrated=True):
+            return 0.8 if pred > line else 0.2
+    b = pd.DataFrame([{"player": "A B", "stat": "rec_yds", "line": 40.5, "model_p_over": 0.40, "book_p_over": 0.5},
+                      {"player": "C D", "stat": "rec_yds", "line": 40.5, "model_p_over": 0.60, "book_p_over": 0.5},
+                      {"player": "E F", "stat": "any_td", "line": 0.5, "model_p_over": 0.30, "book_p_over": 0.3}])
+    fp = pd.DataFrame([{"name": "A B", "pos": "WR", "fp_rec_yds": 60.0}, {"name": "E F", "pos": "WR", "fp_rec_yds": 1.0}])
+    out = research.add_fp_chance(b, fp, PM())
+    assert out.fp_p_over.tolist()[0] == 0.8 and pd.isna(out.fp_p_over[1]) and pd.isna(out.fp_p_over[2])
+    assert abs(out.lean_p_over[0] - 0.6) < 1e-9 and out.lean_p_over[1] == 0.6      # no FP number → model alone
+    f3 = research.fair_prob(0.4, 0.5, fp_p=0.8)
+    f2 = research.fair_prob(0.4, 0.5)
+    assert f3 > 0.5 > f2                                                              # FantasyPros pulls Fair % its way
+    arr = research.fair_prob(np.array([0.4, 0.4]), np.array([0.5, 0.5]), fp_p=np.array([0.8, np.nan]))
+    assert abs(arr[0] - f3) < 1e-9 and abs(arr[1] - f2) < 1e-9

@@ -217,8 +217,31 @@ def match_props(props: pd.DataFrame, fc: pd.DataFrame, home: str, away: str) -> 
     return props
 
 
+def add_fp_chance(b: pd.DataFrame, fp: pd.DataFrame | None, pm) -> pd.DataFrame:
+    """FantasyPros' projected stat → its chance of the Over (through the model's own error ranges), and the lean
+    chance: the average of the model's and FantasyPros' (the model's alone where FantasyPros has no number).
+    Tested Nov 26 on 2025 + 2026 real lines: the 10+ point rule on this average returned +3.2% (2025) / +15.1%
+    (2026), +10.1% ± 3.5 together, against −0.7% / +10.1% for the model alone."""
+    b = b.copy()
+    b["fp_pred"], b["fp_p_over"] = np.nan, np.nan
+    if fp is not None and not fp.empty and "name" in fp:
+        f = fp[fp.pos != "DST"].assign(nn=lambda d: d.name.map(norm_name)).drop_duplicates("nn", keep=False).set_index("nn")
+        nn = b.player.map(norm_name)
+        for i in b.index:
+            col = f"fp_{b.at[i, 'stat']}"
+            if b.at[i, "stat"] == "any_td" or nn[i] not in f.index or col not in f.columns:
+                continue
+            v = f.at[nn[i], col]
+            if pd.notna(v):
+                b.at[i, "fp_pred"] = float(v)
+                b.at[i, "fp_p_over"] = pm.prob_over(b.at[i, "stat"], float(v), b.at[i, "line"])
+    b["fp_p_over"] = pd.to_numeric(b.fp_p_over, errors="coerce")
+    b["lean_p_over"] = np.where(b.fp_p_over.notna(), (b.model_p_over + b.fp_p_over) / 2, b.model_p_over)
+    return b
+
+
 def props_board(key: str, season: int, week: int, fc: pd.DataFrame, pm, markets=None, event_ids=None,
-                offline=False, progress=lambda m: None) -> tuple[pd.DataFrame, dict]:
+                offline=False, progress=lambda m: None, fp: pd.DataFrame | None = None) -> tuple[pd.DataFrame, dict]:
     """One row per player/market/book with model vs market. Costs ~len(markets) credits per game."""
     evs = odds.events(key, offline=offline)
     if event_ids:
@@ -264,12 +287,13 @@ def props_board(key: str, season: int, week: int, fc: pd.DataFrame, pm, markets=
         y = yes.assign(book_p_over=yes.price.map(odds.implied_prob), model_p_over=yes.model_pred, line=0.5, under_price=np.nan,
                        under_link=None)
         b = pd.concat([b[b.market != "player_anytime_td"], y], ignore_index=True)
-    b["edge"] = (b.model_p_over - b.book_p_over).round(3)
-    b["fair_p_over"] = np.where(b.stat == "any_td", np.nan, fair_prob(b.model_p_over, b.book_p_over))
+    b = add_fp_chance(b, fp, pm)
+    b["edge"] = (b.lean_p_over - b.book_p_over).round(3)
+    b["fair_p_over"] = np.where(b.stat == "any_td", np.nan, fair_prob(b.model_p_over, b.book_p_over, fp_p=b.fp_p_over))
     b["model_lean"] = np.where(b.edge > 0, "Over", np.where(b.edge < 0, "Under", ""))
     storage.save_quotes(b.rename(columns={}), "prop", season, week, model_version=getattr(pm, "version", ""))
     cols = ["game", "player", "stat", "book", "line", "price", "under_price", "model_pred", "model_median", "book_p_over",
-            "model_p_over", "fair_p_over", "edge", "model_lean", "source_ts", "event_id", "commence", "market", "link", "under_link"]
+            "model_p_over", "fp_pred", "fp_p_over", "lean_p_over", "fair_p_over", "edge", "model_lean", "source_ts", "event_id", "commence", "market", "link", "under_link"]
     return b[cols].sort_values(["game", "player", "stat", "book"]).reset_index(drop=True), info
 
 
@@ -357,15 +381,29 @@ CONSENSUS = "All books (consensus)"
 # Week 10 recheck (weeks 6–10, 1,659 props): 30% and 40% tie (Brier .2447 vs .2446; market alone .2478), and the 2024
 # full-season backtest put the model's share at about 28% — so 30%, the value both agree on.
 MODEL_WEIGHT = 0.30
+# FantasyPros test (Nov 26; 2025 full season, 2,454 props, + 2026 weeks 6–11, 2,194 props; FantasyPros' stat lines turned
+# into chances with the model's own error ranges): FantasyPros alone was as accurate as the market (Brier .2508 vs .2500
+# in 2025, .2476 = .2476 in 2026) and added information beyond the market in BOTH seasons (z 2.75, 4.18); the model
+# did in 2026 (z 4.0) but not 2025 (z 0.8). Mixing 10% model / 30% FantasyPros / 60% market beat the 30% model mix in
+# both (2025 .2494 vs .2504, 2026 .2451 vs .2455). So with FantasyPros numbers, Fair % uses that mix.
+FAIR_W_MODEL, FAIR_W_FP = 0.10, 0.30
 
 
-def fair_prob(model_p, market_p, w: float = MODEL_WEIGHT):
-    """Calibrated chance: model and market no-vig probability mixed in log-odds (works on scalars or arrays)."""
-    mp = np.clip(np.asarray(model_p, dtype=float), 0.02, 0.98)
-    bp = np.clip(np.asarray(market_p, dtype=float), 0.02, 0.98)
-    z = w * np.log(mp / (1 - mp)) + (1 - w) * np.log(bp / (1 - bp))
+def fair_prob(model_p, market_p, w: float = MODEL_WEIGHT, fp_p=None):
+    """Calibrated chance mixed in log-odds: model + market (30/70), or model + FantasyPros + market (10/30/60)
+    where FantasyPros' chance is known. Works on scalars or arrays."""
+    clip = lambda x: np.clip(np.asarray(x, dtype=float), 0.02, 0.98)
+    lg = lambda x: np.log(x / (1 - x))
+    mp, bp = clip(model_p), clip(market_p)
+    z = w * lg(mp) + (1 - w) * lg(bp)
+    if fp_p is not None:
+        fr = np.asarray(fp_p, dtype=float)
+        has = ~np.isnan(fr)
+        if has.any():
+            z3 = FAIR_W_MODEL * lg(mp) + FAIR_W_FP * lg(clip(np.where(has, fr, 0.5))) + (1 - FAIR_W_MODEL - FAIR_W_FP) * lg(bp)
+            z = np.where(has, z3, z)
     out = 1 / (1 + np.exp(-z))
-    return float(out) if out.ndim == 0 else out
+    return float(out) if np.ndim(out) == 0 else out
 
 
 LEAN_MIN, LEAN_STRONG = 8.0, 15.0    # props: model vs market gap (points) for a lean / a ★ (see MIN_DIFF notes)
@@ -449,11 +487,14 @@ def props_view(b: pd.DataFrame, game: str | None = None, book: str = CONSENSUS, 
         g = d.groupby(["game", "player", "stat"], as_index=False).agg(
             line=("line", "median"), price=("price", "median"), model_pred=("model_pred", "first"),
             model_median=("model_median", "first"),
-            model_p_over=("model_p_over", "first"), book_p_over=("book_p_over", "median"), books=("book", "nunique"))
+            model_p_over=("model_p_over", "first"), book_p_over=("book_p_over", "median"), books=("book", "nunique"),
+            **({"fp_p_over": ("fp_p_over", "first"), "lean_p_over": ("lean_p_over", "first")} if "lean_p_over" in b else {}))
         g["Book"] = g.books.map(lambda n: f"{n} book" + ("s" if n != 1 else ""))
         g = g.merge(slips.reset_index(), on=["game", "player", "stat"], how="left")
         d, td = g, g.stat == "any_td"
-    diff = (d.model_p_over - d.book_p_over) * 100
+    if "lean_p_over" not in d:
+        d["lean_p_over"], d["fp_p_over"] = d.model_p_over, np.nan
+    diff = (d.lean_p_over - d.book_p_over) * 100
     strong, lean = diff.abs() >= LEAN_STRONG, diff.abs() >= LEAN_MIN
 
     def label(i):
@@ -496,9 +537,10 @@ def props_view(b: pd.DataFrame, game: str | None = None, book: str = CONSENSUS, 
         "Odds": pd.to_numeric(d.price, errors="coerce").round().values,
         "Model median": [(np.nan if s == "any_td" else m) for s, m in zip(d.stat, d.model_median)],
         "Model %": (d.model_p_over * 100).round(1).values,
+        "FP %": (d.fp_p_over * 100).round(1).values,
         "Book %": (d.book_p_over * 100).round(1).values,
-        "Fair %": [np.nan if s == "any_td" else round(float(fair_prob(m, b_)) * 100, 1) if pd.notna(m) and pd.notna(b_) else np.nan
-                   for s, m, b_ in zip(d.stat, d.model_p_over, d.book_p_over)],
+        "Fair %": [np.nan if s == "any_td" else round(float(fair_prob(m, b_, fp_p=f_)) * 100, 1) if pd.notna(m) and pd.notna(b_) else np.nan
+                   for s, m, b_, f_ in zip(d.stat, d.model_p_over, d.book_p_over, d.fp_p_over)],
         "Edge": diff.abs().round(1).values,
         "Lean": [label(i) for i in d.index],
         "Bet": bet_txt,
@@ -615,6 +657,9 @@ def blend_fp_stats(fc: pd.DataFrame, fp: pd.DataFrame, weights: dict) -> tuple[p
 # (−1.2%; 2026 live +25%) — mixed, so no stat is dropped yet.
 # Week 10: picks 32-35 one per prop (−14% ± 11; Overs +11%, Unders −30%), the model's chances worse than the market's
 # (Brier .2664 vs .2497). Season 2026: 198-113, +19.5% ± 5.2 — still consistent with a small real edge plus a hot start.
+# v2.8 (Nov 26 test, best price): the 10+ rule on the model alone −0.7% ± 3.5 (2025) / +10.1% ± 3.4 (2026); with
+# "FantasyPros agrees" +0.9% / +11.5%; on FantasyPros alone +8.0% ± 5.8 / +9.4% ± 5.2; on the average of model and
+# FantasyPros +3.2% ± 5.3 / +15.1% ± 4.7 (+10.1% ± 3.5 together; 15+ +16.8% / +26.7%). The rule now uses the average.
 MIN_DIFF = 10.0
 PICK_SIDES = ("Under", "Over")
 
@@ -639,10 +684,12 @@ def midweek_picks(board: pd.DataFrame, fp: pd.DataFrame | None = None, min_diff:
     rows = []
     for (game, player, stat, line), g in b.groupby(["game", "player", "stat", "line"], dropna=False):
         mp = g.model_p_over.iloc[0]
+        lp = g.lean_p_over.iloc[0] if "lean_p_over" in g else mp
+        fpp = g.fp_p_over.iloc[0] if "fp_p_over" in g else np.nan
         bp = float(g.book_p_over.median())
         if pd.isna(mp) or pd.isna(bp):
             continue
-        diff = (mp - bp) * 100
+        diff = (lp - bp) * 100              # model and FantasyPros averaged where FantasyPros has a number
         td = stat == "any_td"
         if abs(diff) < min_diff or (td and diff < 0):
             continue                       # a TD "No" lean is mostly the book's one-sided margin
@@ -658,8 +705,8 @@ def midweek_picks(board: pd.DataFrame, fp: pd.DataFrame | None = None, min_diff:
                 fp_val = float(fpi.at[nn, col])
                 ref = bp if td else line
                 agrees = (fp_val > ref) if side in ("Over", "Yes") else (fp_val < ref)
-        if need_fp and fpi is not None and not agrees:
-            continue
+        if need_fp and fpi is not None and not agrees and pd.isna(fpp):
+            continue                       # (with FantasyPros' chance in the average, it already votes)
         # best price for the side across your books at this exact line
         gb = g[g.book.isin(books)] if books else g
         if gb.empty:
@@ -677,7 +724,7 @@ def midweek_picks(board: pd.DataFrame, fp: pd.DataFrame | None = None, min_diff:
         slip = g[lk_col][best_i] if lk_col in g else None
         m_side = bp if side in ("Over", "Yes") else 1 - bp
         mo_side = mp if side in ("Over", "Yes") else 1 - mp
-        fair = np.nan if td else float(fair_prob(mp, bp))
+        fair = np.nan if td else float(fair_prob(mp, bp, fp_p=fpp))
         fair_side = np.nan if td else (fair if side == "Over" else 1 - fair)
         dec = _dec(price)
         rows.append({"game": game, "event_id": g.event_id.iloc[0] if "event_id" in g else "",
@@ -852,14 +899,14 @@ def build_midweek(settings, season: int | None = None, week: int | None = None, 
         try:
             from .sources import fantasypros
             fp, _ = fantasypros.projections(settings.fantasypros_api_key, season, week, offline=offline)
-            fp_note = "FantasyPros must agree"
+            fp_note = "model + FantasyPros averaged"
             if settings.stat_weights:
                 fc, _ = blend_fp_stats(fc, fp, settings.stat_weights)
         except StepError as e:
             fp_note = "FantasyPros unavailable (" + e.what + ") — model only"
     progress("Pulling props from every book…")
     board, info = props_board(settings.odds_api_key, season, week, fc, pm, markets or CORE_PROP_MARKETS,
-                              offline=offline, progress=progress)
+                              offline=offline, progress=progress, fp=fp)
     picks = midweek_picks(board, fp, books=getattr(settings, "my_books", None) or None)
     if not picks.empty:
         picks = picks.assign(season=season, week=week)

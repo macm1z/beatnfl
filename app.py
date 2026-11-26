@@ -1057,8 +1057,15 @@ with tab_props:
                         fc0, _ = train.forecast_week(season, week, None, pm, lines, offline=offline)
                         ss["fc"] = fp_blend(fc0, season, week)
                         ss["pm"], ss["fc_week"] = pm, (season, week)
+                    fpdf = None
+                    if S.fantasypros_api_key:
+                        try:
+                            from beatnfl.sources import fantasypros as _fpsrc
+                            fpdf, _ = _fpsrc.projections(S.fantasypros_api_key, season, week, offline=offline)
+                        except StepError as e:
+                            st.warning("FantasyPros numbers unavailable — leans use the model alone. " + e.what)
                     board, info = research.props_board(S.odds_api_key, season, week, ss["fc"], ss["pm"], mk,
-                                                       offline=offline)
+                                                       offline=offline, fp=fpdf)
                     ss["board"] = board
                     st.success(f"{len(board)} prop lines from {info['games']} games.")
                 except StepError as e:
@@ -1142,8 +1149,9 @@ with tab_props:
                                                                   help="The model's most likely result, corrected for how its past forecasts missed."),
                     "Model %": st.column_config.NumberColumn("Model %", format="%.0f%%", help="Model's chance of the Over (or Yes)."),
                     "Book %": st.column_config.NumberColumn("Book %", format="%.0f%%", help="The book's chance of the Over (or Yes) with its margin removed."),
-                    "Fair %": st.column_config.NumberColumn("Fair %", format="%.0f%%", help="Calibrated chance of the Over: 30% model, 70% market. The model alone runs too far from 50% — this matched results best in weeks 6–9."),
-                    "Edge": st.column_config.NumberColumn("Edge", format="%.1f", help="How far the model is from the market, in percentage points, toward the side in Lean. Bigger = stronger for Overs and Unders alike."),
+                    "FP %": st.column_config.NumberColumn("FP %", format="%.0f%%", help="FantasyPros' chance of the Over: their projected stat run through the model's error ranges."),
+                    "Fair %": st.column_config.NumberColumn("Fair %", format="%.0f%%", help="Calibrated chance of the Over: 10% model, 30% FantasyPros, 60% market (30% model / 70% market without FantasyPros). Tested best on 2025 and 2026 real lines."),
+                    "Edge": st.column_config.NumberColumn("Edge", format="%.1f", help="How far BeatNFL is from the market (model and FantasyPros averaged), in percentage points, toward the side in Lean. Bigger = stronger for Overs and Unders alike."),
                     "Lean": st.column_config.Column("Lean", help="Model differs from the market by 8+ points (★ = 15+). Smaller gaps lost money in testing, so no bet is suggested."),
                     "Checks": st.column_config.Column("Checks", help="✓ = edge 8–35 pts, 4+ books quote it, a price at the same line, every projection agrees. ✗ names what's missing."),
                     "Exp. return %": st.column_config.NumberColumn("Exp. return %", format="%+.1f", help="Return per $1 at the bet odds if Fair % is right. Optimistic — the long-run edge in past seasons was a few percent."),
@@ -1307,7 +1315,7 @@ with tab_picks:
                 "Best odds": st.column_config.NumberColumn("Best odds", format="%+d", help="Best price for this side among your sportsbooks (Settings → My sportsbooks)."),
                 "Market %": st.column_config.NumberColumn("Market %", format="%.0f%%", help="All books' consensus chance for this side, margin removed."),
                 "Model %": st.column_config.NumberColumn("Model %", format="%.0f%%", help="BeatNFL's raw chance for this side (runs too far from 50% — see Fair %)."),
-                "Fair %": st.column_config.NumberColumn("Fair %", format="%.0f%%", help="Calibrated chance for this side: 30% model, 70% market."),
+                "Fair %": st.column_config.NumberColumn("Fair %", format="%.0f%%", help="Calibrated chance for this side: 10% model, 30% FantasyPros, 60% market (30/70 model/market without FantasyPros)."),
                 "Expected return %": st.column_config.NumberColumn("Expected return %", format="%+.1f", help="Return per $1 at the best price if Fair % is right."),
                 "FantasyPros": st.column_config.NumberColumn("FantasyPros", format="%.1f", help="FantasyPros' projection for the stat (TD: chance 0–1)."),
                 "Model median": st.column_config.NumberColumn("Model median", format="%.1f"),

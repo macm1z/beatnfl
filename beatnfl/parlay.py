@@ -235,13 +235,15 @@ def suggest(board: pd.DataFrame, books: list | None = None, sizes=(2, 3), top: i
         ln = g.line.mode().iloc[0] if g.line.notna().any() else np.nan
         x = g[g.line == ln] if pd.notna(ln) else g
         mp, bp = x.model_p_over.iloc[0], x.book_p_over.median()
+        lp = x.lean_p_over.iloc[0] if "lean_p_over" in x else mp
+        fpp = x.fp_p_over.iloc[0] if "fp_p_over" in x else np.nan
         if pd.isna(mp) or pd.isna(bp):
             continue
-        diff = (mp - bp) * 100
+        diff = (lp - bp) * 100
         if abs(diff) < LEAN_MIN or abs(diff) > max_gap:
             continue
         side = "Over" if diff > 0 else "Under"
-        f = float(fair_prob(mp, bp))
+        f = float(fair_prob(mp, bp, fp_p=fpp))
         fair = f if side == "Over" else 1 - f
         prices = {r.book: (r.price if side == "Over" else getattr(r, "under_price", np.nan)) for r in x.itertuples()}
         prices = {k: v for k, v in prices.items() if pd.notna(v) and (not books or k in books)}
