@@ -1051,12 +1051,19 @@ with tab_props:
         if st.button("Load props"):
             with st.spinner("Pulling props…"):
                 try:
-                    if ss.get("fc") is None or ss.get("fc_week") != (season, week):
-                        from beatnfl.models import train
-                        pm, dm, meta = train.get_models(offline=offline)
-                        fc0, _ = train.forecast_week(season, week, None, pm, lines, offline=offline)
-                        ss["fc"] = fp_blend(fc0, season, week)
-                        ss["pm"], ss["fc_week"] = pm, (season, week)
+                    # always re-forecast with the latest injury list: who's ruled out changes the forecasts of
+                    # everyone else on the team (their targets and carries go to teammates)
+                    from beatnfl.models import train
+                    from beatnfl.sources import sleeper as _slp
+                    pm, dm, meta = train.get_models(offline=offline)
+                    try:
+                        _spp, _ = _slp.players(offline=offline)
+                    except StepError as e:
+                        _spp = None
+                        st.warning("Injury list unavailable — forecasts can't account for players ruled out. " + e.what)
+                    fc0, _ = train.forecast_week(season, week, _spp, pm, lines, offline=offline)
+                    ss["fc"] = fp_blend(fc0, season, week)
+                    ss["pm"], ss["fc_week"] = pm, (season, week)
                     fpdf = None
                     if S.fantasypros_api_key:
                         try:
