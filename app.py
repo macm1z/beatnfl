@@ -427,9 +427,9 @@ with tab_today:
                 st.caption("None logged for upcoming games yet — they're found Wednesday evening (or **Picks → Find this week's picks**).")
             else:
                 show(_pk, {"Odds": st.column_config.NumberColumn("Odds", format="%+d"),
-                           "Model %": st.column_config.NumberColumn("Model %", format="%.0f%%"),
+                           "BeatNFL %": st.column_config.NumberColumn("BeatNFL %", format="%.0f%%"),
                            "Market %": st.column_config.NumberColumn("Market %", format="%.0f%%")})
-                st.caption("Model 10+ points from the market with FantasyPros agreeing. Experimental — track record on the "
+                st.caption("BeatNFL (model and FantasyPros averaged) 10+ points from the market. Experimental — track record on the "
                            "Picks tab.")
         if not _t["health"]:
             st.caption("✅ Automatic jobs healthy — details on Data status → Health.")
@@ -1315,7 +1315,7 @@ with tab_picks:
             show(_rs.picks_view(pk_), {
                 "Best odds": st.column_config.NumberColumn("Best odds", format="%+d", help="Best price for this side among your sportsbooks (Settings → My sportsbooks)."),
                 "Market %": st.column_config.NumberColumn("Market %", format="%.0f%%", help="All books' consensus chance for this side, margin removed."),
-                "Model %": st.column_config.NumberColumn("Model %", format="%.0f%%", help="BeatNFL's raw chance for this side (runs too far from 50% — see Fair %)."),
+                "BeatNFL %": st.column_config.NumberColumn("BeatNFL %", format="%.0f%%", help="BeatNFL's chance for this side: model and FantasyPros averaged (picks logged before v2.8: the model alone). Runs further from 50% than reality — see Fair %."),
                 "Fair %": st.column_config.NumberColumn("Fair %", format="%.0f%%", help="Calibrated chance for this side: 10% model, 30% FantasyPros, 60% market (30/70 model/market without FantasyPros)."),
                 "Expected return %": st.column_config.NumberColumn("Expected return %", format="%+.1f", help="Return per $1 at the best price if Fair % is right."),
                 "FantasyPros": st.column_config.NumberColumn("FantasyPros", format="%.1f", help="FantasyPros' projection for the stat (TD: chance 0–1)."),
@@ -2101,10 +2101,10 @@ with tab_parlay:
         lt = _pl.legs_table(legs)
         lt.insert(0, "Remove", False)
         ed = st.data_editor(lt, hide_index=True, width="stretch", key=f"parlay_ed_{ss.get('parlay_v', 0)}",
-                            disabled=["Leg", "Game", "Model %", "Market %", "Books"], column_config={
+                            disabled=["Leg", "Game", "BeatNFL %", "Market %", "Books"], column_config={
             "Side": st.column_config.SelectboxColumn("Side", options=["Over", "Under", "Yes", "Bet"],
                                                      help="Switch a prop between Over and Under (anytime TD is Yes only; game legs are fixed)."),
-            "Model %": st.column_config.NumberColumn("Model %", format="%.0f%%", help="BeatNFL's chance for this leg."),
+            "BeatNFL %": st.column_config.NumberColumn("BeatNFL %", format="%.0f%%", help="BeatNFL's chance for this leg's side (model and FantasyPros averaged)."),
             "Market %": st.column_config.NumberColumn("Market %", format="%.0f%%", help="The books' chance with their margin removed."),
             "Books": st.column_config.NumberColumn("Books", help="How many sportsbooks offer this leg at this line.")})
         changed = False
@@ -2147,10 +2147,10 @@ with tab_parlay:
                 "Pays on $10": st.column_config.NumberColumn("Pays on $10", format="$%.2f", help="Total return on a $10 bet, stake included."),
                 "Market chance %": st.column_config.NumberColumn("Market chance %", format="%.1f%%",
                                                                  help="Chance all legs win, from the books' own no-vig prices."),
-                "Model chance %": st.column_config.NumberColumn("Model chance %", format="%.1f%%", help="Chance all legs win by BeatNFL's numbers."),
+                "BeatNFL chance %": st.column_config.NumberColumn("BeatNFL chance %", format="%.1f%%", help="Chance all legs win by BeatNFL's numbers."),
                 "Value vs market %": st.column_config.NumberColumn("Value vs market %", format="%+.1f%%",
                                                                    help="Expected return of these odds at the market's own chance. Negative = the book's margin, which grows with every leg."),
-                "Value vs model %": st.column_config.NumberColumn("Value vs model %", format="%+.1f%%",
+                "Value vs BeatNFL %": st.column_config.NumberColumn("Value vs BeatNFL %", format="%+.1f%%",
                                                                   help="Expected return at BeatNFL's chances. The model has no proven edge on props or games (Evidence).")})
             full = pr[pr["Parlay odds"].notna()]
             choices = list(full.book) or list(pr.book)

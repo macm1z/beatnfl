@@ -733,7 +733,7 @@ def midweek_picks(board: pd.DataFrame, fp: pd.DataFrame | None = None, min_diff:
         lk_col = "link" if side in ("Over", "Yes") else "under_link"
         slip = g[lk_col][best_i] if lk_col in g else None
         m_side = bp if side in ("Over", "Yes") else 1 - bp
-        mo_side = mp if side in ("Over", "Yes") else 1 - mp
+        mo_side = lp if side in ("Over", "Yes") else 1 - lp     # BeatNFL's chance (model + FantasyPros), the lean's own
         fair = np.nan if td else float(fair_prob(mp, bp, fp_p=fpp))
         fair_side = np.nan if td else (fair if side == "Over" else 1 - fair)
         dec = _dec(price)
@@ -761,7 +761,7 @@ def picks_view(p: pd.DataFrame) -> pd.DataFrame:
         "Player": p.player,
         "Prop": [("Anytime TD" if s == "any_td" else f"{STAT_NAMES.get(s, s)} {l:g}") for s, l in zip(p.stat, p.line)],
         "Side": p.side, "Best odds": p.price.round(), "Book": p.book.map(book_name),
-        "Market %": (p.market_p * 100).round(1), "Model %": (p.model_p * 100).round(1),
+        "Market %": (p.market_p * 100).round(1), "BeatNFL %": (p.model_p * 100).round(1),
         "Fair %": (p.fair_p * 100).round(1) if "fair_p" in p else np.nan,
         "Expected return %": p.edge_fair if "edge_fair" in p else np.nan,
         "FantasyPros": p.fp_proj.round(2) if "fp_proj" in p else np.nan,

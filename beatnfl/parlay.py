@@ -51,7 +51,9 @@ def prop_leg(board: pd.DataFrame, key: str, side: str = "Over") -> dict | None:
     kick = x.commence.iloc[0] if "commence" in x else None
     return {"kind": "prop", "id": f"prop|{key}", "game": game, "player": player, "stat": stat, "line": ln, "kick": kick,
             "side": "Yes" if td else (side if side in ("Over", "Under") else "Over"),
-            "model_p_over": float(x.model_p_over.iloc[0]) if pd.notna(x.model_p_over.iloc[0]) else np.nan,
+            # BeatNFL's chance: model and FantasyPros averaged (the same number the lean comes from)
+            "model_p_over": (float(x.lean_p_over.iloc[0]) if "lean_p_over" in x and pd.notna(x.lean_p_over.iloc[0])
+                             else float(x.model_p_over.iloc[0]) if pd.notna(x.model_p_over.iloc[0]) else np.nan),
             "market_p_over": float(x.book_p_over.median()) if x.book_p_over.notna().any() else np.nan,
             "quotes": quotes}
 
@@ -113,7 +115,7 @@ def legs_table(legs: list[dict]) -> pd.DataFrame:
     rows = []
     for lg in legs:
         m, k = leg_probs(lg)
-        rows.append({"Leg": leg_label(lg), "Game": lg["game"], "Side": lg["side"], "Model %": round(100 * m, 1) if pd.notna(m) else np.nan,
+        rows.append({"Leg": leg_label(lg), "Game": lg["game"], "Side": lg["side"], "BeatNFL %": round(100 * m, 1) if pd.notna(m) else np.nan,
                      "Market %": round(100 * k, 1) if pd.notna(k) else np.nan,
                      "Books": len({q["book"] for q in lg["quotes"] if pd.notna(q["over" if _taking_over(lg) else "under"])})})
     return pd.DataFrame(rows)
@@ -146,9 +148,9 @@ def price(legs: list[dict], books: list | None = None) -> pd.DataFrame:
                      "Not offered": "; ".join(missing), "Different line": "; ".join(moved),
                      "Parlay odds": american(dec), "Pays on $10": round(10 * dec, 2) if dec == dec else np.nan,
                      "Market chance %": round(100 * pk, 1) if pk == pk else np.nan,
-                     "Model chance %": round(100 * pm, 1) if pm == pm else np.nan,
+                     "BeatNFL chance %": round(100 * pm, 1) if pm == pm else np.nan,
                      "Value vs market %": round(100 * (pk * dec - 1), 1) if dec == dec and pk == pk else np.nan,
-                     "Value vs model %": round(100 * (pm * dec - 1), 1) if dec == dec and pm == pm else np.nan,
+                     "Value vs BeatNFL %": round(100 * (pm * dec - 1), 1) if dec == dec and pm == pm else np.nan,
                      "_dec": round(dec, 6) if dec == dec else np.nan, "_o": rank.get(bk, len(rank))})
     out = pd.DataFrame(rows)
     if out.empty:

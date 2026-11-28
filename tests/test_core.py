@@ -739,7 +739,7 @@ def test_midweek_picks_need_fantasypros_agreement_and_take_best_price():
     assert set(default.player) == {"Drake London", "Bijan Robinson"}       # both sides at 10+ points (since 2.4)
     assert dict(zip(default.player, default.side)) == {"Drake London": "Over", "Bijan Robinson": "Under"}
     v = research.picks_view(p)
-    assert {"Best odds", "Book", "Market %", "Model %", "Edge at best price %"} <= set(v.columns)
+    assert {"Best odds", "Book", "Market %", "BeatNFL %", "Edge at best price %"} <= set(v.columns)
 
 
 def test_picks_logged_once_and_graded_with_clv(monkeypatch):
@@ -1128,13 +1128,13 @@ def test_parlay_pricing_and_slips():
                                             price=-105, link="https://fanduel/den")]))
     legs = [dl, bj, gl]
     t = parlay.legs_table(legs)
-    assert list(t.Side) == ["Over", "Under", "Bet"] and t["Model %"].tolist() == [63.0, 62.0, 55.0]
+    assert list(t.Side) == ["Over", "Under", "Bet"] and t["BeatNFL %"].tolist() == [63.0, 62.0, 55.0]
     pr = parlay.price(legs, research.DEFAULT_BOOKS).set_index("book")
     # FanDuel: +105 (2.05) × -108 (1.9259) × -105 (1.9524) = 7.708
     dec = 2.05 * (1 + 100 / 108) * (1 + 100 / 105)
     assert pr.at["fanduel", "Pays on $10"] == round(10 * dec, 2) and pr.index[0] == "fanduel"
     assert pr.at["betmgm", "Legs offered"] == "1 of 3" and pd.isna(pr.at["betmgm", "Parlay odds"])
-    assert abs(pr.at["fanduel", "Model chance %"] - round(100 * .63 * .62 * .55, 1)) < 1e-9
+    assert abs(pr.at["fanduel", "BeatNFL chance %"] - round(100 * .63 * .62 * .55, 1)) < 1e-9
     sl = parlay.slips(legs, "fanduel")
     assert sl.Slip.tolist()[:3] == ["https://fanduel/over/Drake London", "https://fanduel/under/Bijan Robinson", "https://fanduel/den"]
     assert sl.Leg.iloc[3].startswith("PARLAY — all 3 legs") and sl.Odds.iloc[3] == parlay.american(dec)    # the final odds
@@ -1372,7 +1372,7 @@ def test_today_screen_data():
                                           side="Under", book="fanduel", price=-110, market_p=.5, model_p=.62, fp_proj=60.0,
                                           model_median=64.0, source="model+FantasyPros")]))
     pk = today.picks(2099, 18)
-    assert pk.Bet.tolist() == ["Under 74.5 rec yds"] and pk["Model %"].iloc[0] == 62
+    assert pk.Bet.tolist() == ["Under 74.5 rec yds"] and pk["BeatNFL %"].iloc[0] == 62
     storage.log_status("Morning refresh", "fail", "DraftKings refused")
     assert any("Morning refresh failed" in h for h in today.health())
     storage.log_status("Morning refresh", "ok", "fine")

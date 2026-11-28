@@ -75,7 +75,7 @@ def picks(season: int, week: int, limit: int = 8) -> pd.DataFrame:
     return pd.DataFrame({
         "Player": p.player, "Bet": [f"{sd} {l:g} {research.STAT_NAMES.get(s, s).lower()}" for sd, l, s in zip(p.side, p.line, p.stat)],
         "Odds": p.price.round(), "Book": p.book.map(research.book_name),
-        "Model %": (p.model_p * 100).round(0), "Market %": (p.market_p * 100).round(0),
+        "BeatNFL %": (p.model_p * 100).round(0), "Market %": (p.market_p * 100).round(0),
         "Kickoff": [k.strftime("%a %-I:%M %p") if pd.notna(k) else "" for k in kick]}).head(limit)
 
 
