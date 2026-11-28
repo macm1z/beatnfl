@@ -446,6 +446,12 @@ def _odds(v) -> str:
     return f"+{v}" if v > 0 else str(v)
 
 
+def _side_pct(p_over, sides) -> np.ndarray:
+    """Chance for the side shown in the row (the Under's chance on Under leans; the Over/Yes otherwise), in %."""
+    p = pd.to_numeric(pd.Series(np.asarray(p_over, dtype=float)), errors="coerce").values
+    return np.round(np.where(np.asarray(sides) == "Under", 1 - p, p) * 100, 1)
+
+
 def props_view(b: pd.DataFrame, game: str | None = None, book: str = CONSENSUS, sort: str = "Best bets",
                books: list | None = None, include_started: bool = False) -> pd.DataFrame:
     """One readable row per player/prop (consensus across books) or per book.
@@ -485,7 +491,8 @@ def props_view(b: pd.DataFrame, game: str | None = None, book: str = CONSENSUS, 
         slips = pd.DataFrame(best, columns=["game", "player", "stat", "best_line", "best_over", "over_book", "link",
                                             "best_under", "under_book", "under_link"]).set_index(["game", "player", "stat"])
         g = d.groupby(["game", "player", "stat"], as_index=False).agg(
-            line=("line", "median"), price=("price", "median"), model_pred=("model_pred", "first"),
+            line=("line", "median"), price=("price", "median"), under_price=("under_price", "median"),
+            model_pred=("model_pred", "first"),
             model_median=("model_median", "first"),
             model_p_over=("model_p_over", "first"), book_p_over=("book_p_over", "median"), books=("book", "nunique"),
             **({"fp_p_over": ("fp_p_over", "first"), "lean_p_over": ("lean_p_over", "first")} if "lean_p_over" in b else {}))
@@ -529,18 +536,22 @@ def props_view(b: pd.DataFrame, game: str | None = None, book: str = CONSENSUS, 
             bet_odds.append(d.at[i, "price" if over else "under_price"])
             bet_book.append(d.at[i, "Book"])
         bet_slip.append(odds.bet_link(d.at[i, "link" if over else "under_link"]))
+    fair_over = pd.Series([np.nan if s == "any_td" else float(fair_prob(m, b_, fp_p=f_)) if pd.notna(m) and pd.notna(b_) else np.nan
+                           for s, m, b_, f_ in zip(d.stat, d.model_p_over, d.book_p_over, d.fp_p_over)], index=d.index)
     out = pd.DataFrame({
         "Game": d.game.values,
         "Player": d.player.values,
         "Prop": [("Anytime TD*" if s == "any_td" else f"{STAT_NAMES.get(s, s)} {l:g}") for s, l in zip(d.stat, d.line)],
         "Book": d.Book.values,
-        "Odds": pd.to_numeric(d.price, errors="coerce").round().values,
+        "Side": [sd if sd else "Over" for sd in sides],
+        "Odds": [np.round(u) if sd == "Under" and pd.notna(u) else np.round(o) if pd.notna(o) else np.nan
+                 for sd, o, u in zip(sides, pd.to_numeric(d.price, errors="coerce"),
+                                     pd.to_numeric(d.under_price, errors="coerce") if "under_price" in d else [np.nan] * len(d))],
         "Model median": [(np.nan if s == "any_td" else m) for s, m in zip(d.stat, d.model_median)],
-        "Model %": (d.model_p_over * 100).round(1).values,
-        "FP %": (d.fp_p_over * 100).round(1).values,
-        "Book %": (d.book_p_over * 100).round(1).values,
-        "Fair %": [np.nan if s == "any_td" else round(float(fair_prob(m, b_, fp_p=f_)) * 100, 1) if pd.notna(m) and pd.notna(b_) else np.nan
-                   for s, m, b_, f_ in zip(d.stat, d.model_p_over, d.book_p_over, d.fp_p_over)],
+        "Model %": _side_pct(d.model_p_over, sides),
+        "FP %": _side_pct(d.fp_p_over, sides),
+        "Book %": _side_pct(d.book_p_over, sides),
+        "Fair %": _side_pct(fair_over, sides),
         "Edge": diff.abs().round(1).values,
         "Lean": [label(i) for i in d.index],
         "Bet": bet_txt,
@@ -555,8 +566,7 @@ def props_view(b: pd.DataFrame, game: str | None = None, book: str = CONSENSUS, 
                         for i, l in zip(d.index, d.line)],
     })
     # expected return of the recommended side at its bet price, if Fair % is right (not for anytime TD)
-    fair_o = out["Fair %"] / 100
-    fair_side = np.where(out._side == "Over", fair_o, np.where(out._side == "Under", 1 - fair_o, np.nan))
+    fair_side = np.where(out._side.isin(["Over", "Under"]), out["Fair %"] / 100, np.nan)   # already the bet side
     decs = pd.Series([_dec(o) if pd.notna(o) else np.nan for o in out["Bet odds"]], index=out.index)
     out.insert(out.columns.get_loc("Bet odds") + 1, "Exp. return %", np.round((fair_side * decs - 1) * 100, 1))
     if sort == "Best bets":

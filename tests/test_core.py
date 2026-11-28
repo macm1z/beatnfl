@@ -1502,3 +1502,15 @@ def test_fp_in_props_lean_and_fair():
     assert f3 > 0.5 > f2                                                              # FantasyPros pulls Fair % its way
     arr = research.fair_prob(np.array([0.4, 0.4]), np.array([0.5, 0.5]), fp_p=np.array([0.8, np.nan]))
     assert abs(arr[0] - f3) < 1e-9 and abs(arr[1] - f2) < 1e-9
+
+
+def test_props_row_numbers_match_the_side():
+    from beatnfl import research
+    rows = [{"game": "G", "player": "J M", "stat": "rec", "line": 4.5, "book": bk, "price": -145, "under_price": 118,
+             "model_p_over": 0.36, "fp_p_over": 0.48, "lean_p_over": 0.42, "book_p_over": 0.567, "model_pred": 3.9,
+             "commence": "2099-01-01T18:00:00Z"} for bk in ("draftkings", "fanduel", "betmgm", "fanatics")]
+    v = research.props_view(pd.DataFrame(rows)).iloc[0]
+    assert v.Lean.startswith("Under") and v.Side == "Under" and v.Bet == "Under 4.5"
+    assert v.Odds == 118 and v["Bet odds"] == 118                       # Under price, not the Over's −145
+    assert v["Model %"] == 64.0 and v["FP %"] == 52.0 and v["Book %"] == 43.3   # Under chances
+    assert 45 < v["Fair %"] < 50 and v["Exp. return %"] > 0
