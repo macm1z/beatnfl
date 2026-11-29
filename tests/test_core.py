@@ -1514,3 +1514,16 @@ def test_props_row_numbers_match_the_side():
     assert v.Odds == 118 and v["Bet odds"] == 118                       # Under price, not the Over's −145
     assert v["Model %"] == 64.0 and v["FP %"] == 52.0 and v["Book %"] == 43.3   # Under chances
     assert 45 < v["Fair %"] < 50 and v["Exp. return %"] > 0
+
+
+def test_expire_live_cache(tmp_path, monkeypatch):
+    import json, time
+    from beatnfl import net
+    monkeypatch.setattr(net, "CACHE", tmp_path)
+    for name, url, age in [("a", "https://api.the-odds-api.com/v4/x", 600), ("b", "https://github.com/nflverse/x", 600),
+                           ("c", "https://api.sleeper.app/v1/players", 3 * 86400)]:
+        (tmp_path / f"{name}.json").write_text(json.dumps({"url": url, "fetched_at": time.time() - age}))
+    assert net.expire_live_cache() == 1
+    assert json.loads((tmp_path / "a.json").read_text())["fetched_at"] == 0          # recent live data expired
+    assert json.loads((tmp_path / "b.json").read_text())["fetched_at"] > 0           # history untouched
+    assert json.loads((tmp_path / "c.json").read_text())["fetched_at"] > 0           # older than 24 h untouched

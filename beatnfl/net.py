@@ -141,3 +141,23 @@ def fetch_json(url: str, **kw):
         raise StepError(kw.get("step", "download"), f"{url.split('?')[0]} returned something that is not data.",
                         "The site probably returned an error or login page instead of JSON.",
                         "Run again later; if it persists use the manual fallback for this step.", detail=str(e))
+
+
+LIVE_HOSTS = ("the-odds-api.com", "draftkings.com", "sleeper.app", "fantasypros.com", "bettingpros.com")
+
+
+def expire_live_cache(within_h: float = 24.0, hosts=LIVE_HOSTS) -> int:
+    """Mark recent saved copies of live data (lines, props, slate, injuries, projections) as old, so the next
+    download fetches fresh ones. History files (nflverse) are left alone. Returns how many were expired."""
+    ensure_dirs()
+    n, now = 0, time.time()
+    for meta_p in CACHE.glob("*.json"):
+        try:
+            m = json.loads(meta_p.read_text())
+        except (OSError, ValueError):
+            continue
+        if now - float(m.get("fetched_at", 0)) <= within_h * 3600 and any(h in m.get("url", "") for h in hosts):
+            m["fetched_at"] = 0
+            meta_p.write_text(json.dumps(m))
+            n += 1
+    return n

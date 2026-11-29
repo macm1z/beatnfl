@@ -130,13 +130,13 @@ def events(key: str, offline=False) -> list[dict]:
     return data
 
 
-def props(key: str, event_id: str, markets: list[str] | None = None, offline=False) -> pd.DataFrame:
+def props(key: str, event_id: str, markets: list[str] | None = None, offline=False, max_age_h: float = 3) -> pd.DataFrame:
     _need_key(key)
     mk = ",".join(markets or PROP_MARKETS)
     data, meta = fetch_json(f"{BASE}/events/{event_id}/odds",
                             params={"apiKey": key, "regions": "us", "markets": mk, "oddsFormat": "american",
                                     "includeLinks": "true"},
-                            step=STEP, max_age_h=3, offline=offline)
+                            step=STEP, max_age_h=max_age_h, offline=offline)
     rows = []
     for bk in data.get("bookmakers", []):
         for m in bk.get("markets", []):

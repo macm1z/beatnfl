@@ -35,7 +35,7 @@ def _drop_stale_modules():
 _drop_stale_modules()
 
 from beatnfl import __version__, export, optimizer, pipeline, storage  # noqa: E402
-from beatnfl.config import EXPORTS, HOME, INBOX, LOG_PATH, Settings, ensure_dirs  # noqa: E402
+from beatnfl.config import EXPORTS, HOME, INBOX, LOG_PATH, Settings, ensure_dirs, local_tz  # noqa: E402
 TZ = "America/New_York"   # all times shown in Eastern (NFL time), wherever the computer is
 from beatnfl.errors import StepError  # noqa: E402
 
@@ -377,6 +377,8 @@ upload_mode = str(ss.get("slate_mode", "Automatic")).startswith("Upload")
 refresh = h2.button("⟳ Refresh", type="primary", width="stretch",
                     disabled=upload_mode and ss.get("up_file") is None,
                     help="Reload slate, salaries, injuries, projections and lines using the choices on the Load data tab.")
+if ss.pop("full_refresh", False):
+    refresh = True
 if refresh:
     up, paid, pasted = ss.get("up_file"), ss.get("paid_file"), ss.get("pasted_proj") or ""
     status = st.status("Refreshing…", expanded=True)
@@ -1072,7 +1074,8 @@ with tab_props:
                         except StepError as e:
                             st.warning("FantasyPros numbers unavailable — leans use the model alone. " + e.what)
                     board, info = research.props_board(S.odds_api_key, season, week, ss["fc"], ss["pm"], mk,
-                                                       offline=offline, fp=fpdf)
+                                                       offline=offline, fp=fpdf, fresh=True)
+                    ss["props_loaded_at"] = pd.Timestamp.now(tz="UTC")
                     ss["board"] = board
                     st.success(f"{len(board)} prop lines from {info['games']} games.")
                 except StepError as e:
@@ -1080,6 +1083,16 @@ with tab_props:
                     st.error(e.as_text())
         b = ss.get("board")
         if b is not None and not b.empty:
+            _at = ss.get("props_loaded_at")
+            if _at is not None:
+                _age = (pd.Timestamp.now(tz="UTC") - _at).total_seconds() / 60
+                _txt = (f"Prices and bet slip links from {_at.tz_convert(local_tz()).strftime('%-I:%M %p')} "
+                        f"({_age:.0f} min ago).")
+                if _age > 30:
+                    st.warning(_txt + " Books move lines and re-issue bets — a slip from an old load can open empty. "
+                               "Press **Load props** for fresh ones.")
+                else:
+                    st.caption(_txt)
             c1, c2, c3, c4 = st.columns(4)
             games = ["All games"] + sorted(b[~research.started(b.commence).values].game.unique()
                                            if "commence" in b and not ss.get("props_started") else b.game.unique())
@@ -1430,6 +1443,19 @@ with tab_load:
     st.text_area("…or paste a projections table (e.g. copy FantasyPros' table in your browser, paste here)",
                  height=90, key="pasted_proj")
     st.checkbox("Include in-house model", value=True, key="use_model")
+    st.divider()
+    st.markdown("**Full refresh** — download everything again now instead of reusing copies saved in the last few hours: "
+                "DraftKings slate list and salaries, injuries, FantasyPros and Sleeper projections, game lines and props "
+                "(fresh prices and bet slip links). Uses Odds API credits (about 70 for a full Sunday).")
+    if st.button("🔄 Full refresh now", disabled=offline, key="full_refresh_btn"):
+        from beatnfl import net as _net
+        _n = _net.expire_live_cache()
+        for _k in ("slates", "board", "fc", "fc_week", "props_loaded_at"):
+            ss.pop(_k, None)
+        ss["full_refresh"] = True
+        st.toast(f"Cleared {_n} saved downloads — refreshing everything.")
+        st.rerun()
+    st.caption("After it finishes, press **Props → Load props** to rebuild the props table from the fresh prices.")
     r = ss.get("run")
     st.subheader("Last refresh")
     if r:

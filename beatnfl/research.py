@@ -241,7 +241,8 @@ def add_fp_chance(b: pd.DataFrame, fp: pd.DataFrame | None, pm) -> pd.DataFrame:
 
 
 def props_board(key: str, season: int, week: int, fc: pd.DataFrame, pm, markets=None, event_ids=None,
-                offline=False, progress=lambda m: None, fp: pd.DataFrame | None = None) -> tuple[pd.DataFrame, dict]:
+                offline=False, progress=lambda m: None, fp: pd.DataFrame | None = None,
+                fresh: bool = False) -> tuple[pd.DataFrame, dict]:
     """One row per player/market/book with model vs market. Costs ~len(markets) credits per game."""
     evs = odds.events(key, offline=offline)
     if event_ids:
@@ -254,7 +255,9 @@ def props_board(key: str, season: int, week: int, fc: pd.DataFrame, pm, markets=
         if not ((fc.team == h).any() or (fc.team == a).any()):
             continue
         progress(f"Props: {a} @ {h}")
-        p = odds.props(key, e["id"], markets, offline=offline)
+        # fresh=True (Props → Load props): new prices and betslip links every time — books re-issue a bet's ID
+        # when they move its line, so old links open an empty slip. 5 minutes guards against double clicks.
+        p = odds.props(key, e["id"], markets, offline=offline, max_age_h=(5 / 60 if fresh else 3))
         info["games"] += 1
         info["credits_est"] += len(markets)
         if p.empty:
