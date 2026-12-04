@@ -129,3 +129,36 @@ def projections(key: str, season: int, week: int, offline=False) -> tuple[pd.Dat
     df["key"] = [match_key(n, p, t) for n, p, t in zip(df.name, df.pos, df.team)]
     df["lkey"] = [loose_key(n, p) for n, p in zip(df.name, df.pos)]
     return df.reset_index(drop=True), info
+
+
+def download_history(key: str, seasons=(2023, 2024), weeks=range(1, 19), progress=lambda m: None) -> dict:
+    """Save FantasyPros' weekly projections (with their stat lines) for past seasons to
+    ~/BeatNFL/evidence/fp_history_<season>.csv — used to test props rules against real lines from those seasons.
+    FantasyPros API calls only (no Odds API credits). Weeks already saved are skipped."""
+    from ..config import HOME
+    out = {}
+    ev = HOME / "evidence"
+    ev.mkdir(parents=True, exist_ok=True)
+    for season in seasons:
+        path = ev / f"fp_history_{season}.csv"
+        old = pd.read_csv(path) if path.exists() else pd.DataFrame()
+        have = set(old.week.unique()) if len(old) else set()
+        frames = [old] if len(old) else []
+        for w in weeks:
+            if w in have:
+                continue
+            progress(f"FantasyPros {season} week {w}…")
+            try:
+                df, info = projections(key, season, w)
+            except StepError as e:
+                progress(f"  {season} week {w}: {e.what}")
+                continue
+            if len(df):
+                frames.append(df.assign(season=season, week=w))
+        if frames:
+            allw = pd.concat(frames, ignore_index=True)
+            allw.to_csv(path, index=False)
+            out[season] = {"weeks": int(allw.week.nunique()), "rows": len(allw)}
+        else:
+            out[season] = {"weeks": 0, "rows": 0}
+    return out

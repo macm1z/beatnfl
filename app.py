@@ -1830,6 +1830,21 @@ with tab_evidence:
                "the fair closing chance; 'Line moved toward' = how often the market moved to the pick's side by kickoff. "
                "Break-even at -110 is 52.4%.")
 
+    st.markdown("**FantasyPros projection history (for testing props rules)**")
+    st.caption("Saves FantasyPros' weekly projections for 2023 and 2024 so the props rule (model and FantasyPros "
+               "averaged) can be tested on those seasons' real lines. Uses FantasyPros API calls only — no Odds API "
+               "credits. About 5 minutes; weeks already saved are skipped.")
+    if st.button("Download FantasyPros 2023–2024", disabled=offline or not S.fantasypros_api_key, key="fp_hist"):
+        from beatnfl.sources import fantasypros as _fph
+        _ph = st.empty()
+        try:
+            _res = _fph.download_history(S.fantasypros_api_key, progress=lambda m: _ph.caption(m))
+            _ph.empty()
+            st.success(" · ".join(f"{k}: {v['weeks']} weeks, {v['rows']:,} player rows" for k, v in _res.items())
+                       + " — saved in BeatNFL/evidence.")
+        except StepError as e:
+            st.error(e.as_text())
+
     st.markdown("**FantasyPros vs Sleeper vs model — which to trust, by position**")
     st.caption("Scores each source's published weekly projections against what actually happened (the model is "
                "trained only on earlier seasons), then finds the blend with the smallest miss for each position — and, "

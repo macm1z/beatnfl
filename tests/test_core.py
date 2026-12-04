@@ -1527,3 +1527,19 @@ def test_expire_live_cache(tmp_path, monkeypatch):
     assert json.loads((tmp_path / "a.json").read_text())["fetched_at"] == 0          # recent live data expired
     assert json.loads((tmp_path / "b.json").read_text())["fetched_at"] > 0           # history untouched
     assert json.loads((tmp_path / "c.json").read_text())["fetched_at"] > 0           # older than 24 h untouched
+
+
+def test_fp_download_history(tmp_path, monkeypatch):
+    from beatnfl.sources import fantasypros as fpm
+    import beatnfl.config as cfg
+    monkeypatch.setattr(cfg, "HOME", tmp_path)
+    calls = []
+    def fake(key, season, week, offline=False):
+        calls.append((season, week))
+        return pd.DataFrame([{"name": "A B", "pos": "WR", "fp_rec": 4.0}]), {}
+    monkeypatch.setattr(fpm, "projections", fake)
+    r = fpm.download_history("k", seasons=(2023,), weeks=range(1, 4))
+    assert r[2023] == {"weeks": 3, "rows": 3} and len(calls) == 3
+    r = fpm.download_history("k", seasons=(2023,), weeks=range(1, 5))     # only the new week is fetched
+    assert len(calls) == 4 and r[2023]["weeks"] == 4
+    assert (tmp_path / "evidence" / "fp_history_2023.csv").exists()
