@@ -673,6 +673,9 @@ def blend_fp_stats(fc: pd.DataFrame, fp: pd.DataFrame, weights: dict) -> tuple[p
 # v2.8 (Nov 26 test, best price): the 10+ rule on the model alone −0.7% ± 3.5 (2025) / +10.1% ± 3.4 (2026); with
 # "FantasyPros agrees" +0.9% / +11.5%; on FantasyPros alone +8.0% ± 5.8 / +9.4% ± 5.2; on the average of model and
 # FantasyPros +3.2% ± 5.3 / +15.1% ± 4.7 (+10.1% ± 3.5 together; 15+ +16.8% / +26.7%). The rule now uses the average.
+# Dec 4 recheck with all 18 weeks of 2025 (3,015 props) + 2026 weeks 6–12 (2,862): average 10+ +6.2% ± 4.8 / +12.7% ± 4.2,
+# +10.0% ± 3.1 together (model alone −0.6% / +8.3%). 15+ on the average was flat in 2025 (n=81), so ★ isn't a bet-size cue.
+# Fair 10% model / 30% FantasyPros stayed the best mix in both seasons.
 MIN_DIFF = 10.0
 PICK_SIDES = ("Under", "Over")
 
