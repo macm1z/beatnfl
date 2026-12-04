@@ -676,6 +676,9 @@ def blend_fp_stats(fc: pd.DataFrame, fp: pd.DataFrame, weights: dict) -> tuple[p
 # Dec 4 recheck with all 18 weeks of 2025 (3,015 props) + 2026 weeks 6–12 (2,862): average 10+ +6.2% ± 4.8 / +12.7% ± 4.2,
 # +10.0% ± 3.1 together (model alone −0.6% / +8.3%). 15+ on the average was flat in 2025 (n=81), so ★ isn't a bet-size cue.
 # Fair 10% model / 30% FantasyPros stayed the best mix in both seasons.
+# Dec 4, four seasons (2023–26, 9,908 props): average 10+ +5.6 / +9.5 / +6.2 / +12.7% (+9.2% ± 2.6, every season up);
+# model alone +5.0% ± 1.9 (2025 negative); FantasyPros alone +3.3% (2023 −10%); old "FantasyPros agrees" +7.9% ± 2.2
+# on 40% more bets. Fair 10/30 had the best or tied-best Brier in all four seasons.
 MIN_DIFF = 10.0
 PICK_SIDES = ("Under", "Over")
 
