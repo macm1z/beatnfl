@@ -177,8 +177,34 @@ def slips(legs: list[dict], book: str) -> pd.DataFrame:
     if len(out) and out.Odds.notna().all():
         dec = float(np.prod([_dec(x) for x in out.Odds]))
         out = pd.concat([out, pd.DataFrame([{"Leg": f"PARLAY — all {len(out)} legs (pays ${10 * dec:.2f} on $10)",
-                                             "Odds": american(dec), "Slip": None}])], ignore_index=True)
+                                             "Odds": american(dec), "Slip": combined_link(book, list(out.Slip))}])],
+                        ignore_index=True)
     return out
+
+
+def combined_link(book: str, links: list) -> str | None:
+    """One betslip link carrying every leg, where the book's link format allows several bets (DraftKings: outcomes
+    joined with '+'; FanDuel: comma-separated market and selection ids; Fanatics: a list of legs). None otherwise,
+    or when any leg has no link. Single-bet links at some books replace the betslip instead of adding to it."""
+    import json
+    from urllib.parse import urlparse, parse_qs, quote
+    if not links or any(not isinstance(u, str) or not u for u in links):
+        return None
+    try:
+        qs = [parse_qs(urlparse(u).query) for u in links]
+        if book == "draftkings" and all("outcomes" in q for q in qs):
+            return "https://sportsbook.draftkings.com/?outcomes=" + "+".join(quote(q["outcomes"][0], safe="") for q in qs)
+        if book == "fanduel" and all("marketId" in q and "selectionId" in q for q in qs):
+            base = links[0].split("?")[0]
+            return (f"{base}?marketId={','.join(q['marketId'][0] for q in qs)}"
+                    f"&selectionId={','.join(q['selectionId'][0] for q in qs)}")
+        if book == "fanatics" and all("deep_link_sub1" in q for q in qs):
+            legs = [leg for q in qs for leg in json.loads(q["deep_link_sub1"][0]).get("legs", [])]
+            base = links[0].split("deep_link_sub1=")[0]
+            return base + "deep_link_sub1=" + quote(json.dumps({"legs": legs}, separators=(",", ":")), safe="")
+    except (ValueError, KeyError, IndexError):
+        return None
+    return None
 
 
 def best(pr: pd.DataFrame) -> dict | None:

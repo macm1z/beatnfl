@@ -2208,10 +2208,11 @@ with tab_parlay:
             show(sl, {"Odds": st.column_config.NumberColumn("Odds", format="%+d"),
                       "Slip": st.column_config.LinkColumn("Slip", display_text="Add ↗",
                                                           help="Opens the book with this leg added to its betslip.")})
-            st.caption(f"Open each leg's **Add ↗** in order — they collect in {_pl.book_name(bk)}'s betslip — then choose "
-                       "**Parlay** there, check the price and place it yourself. A blank slip = this book gives no link for "
-                       "that leg (or doesn't offer it); add it in the book directly. Each extra leg adds the book's margin "
-                       "again, so parlays cost more than the same bets placed singly.")
+            st.caption(f"Use **Add ↗ on the PARLAY row** to send every leg to {_pl.book_name(bk)}'s betslip at once (DraftKings, "
+                       "FanDuel and Fanatics) — some books' single-leg links replace the betslip instead of adding to it. "
+                       "Then choose **Parlay** in the book, check the price and place it yourself. If a leg is missing, add it "
+                       "in the book directly. Links are from your last **Load props** — reload props and re-add legs if they "
+                       "open empty. Each extra leg adds the book's margin again, so parlays cost more than the same bets placed singly.")
         if st.button("Clear parlay", key="parlay_clear"):
             ss["parlay"], ss["parlay_v"] = [], ss.get("parlay_v", 0) + 1
             st.rerun()

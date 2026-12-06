@@ -1543,3 +1543,12 @@ def test_fp_download_history(tmp_path, monkeypatch):
     r = fpm.download_history("k", seasons=(2023,), weeks=range(1, 5))     # only the new week is fetched
     assert len(calls) == 4 and r[2023]["weeks"] == 4
     assert (tmp_path / "evidence" / "fp_history_2023.csv").exists()
+
+
+def test_parlay_combined_links():
+    from beatnfl.parlay import combined_link
+    dk = ["https://sportsbook.draftkings.com/?outcomes=0QA1%2311_13L1", "https://sportsbook.draftkings.com/?outcomes=0QA2%2322_13L2"]
+    assert combined_link("draftkings", dk) == "https://sportsbook.draftkings.com/?outcomes=0QA1%2311_13L1+0QA2%2322_13L2"
+    fd = ["https://sportsbook.fanduel.com/addToBetslip?marketId=42.1&selectionId=10", "https://sportsbook.fanduel.com/addToBetslip?marketId=42.2&selectionId=20"]
+    assert combined_link("fanduel", fd) == "https://sportsbook.fanduel.com/addToBetslip?marketId=42.1,42.2&selectionId=10,20"
+    assert combined_link("draftkings", dk[:1] + [None]) is None and combined_link("betmgm", dk) is None
