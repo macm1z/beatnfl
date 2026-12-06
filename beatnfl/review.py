@@ -184,3 +184,52 @@ def as_text(r: dict) -> str:
     if isinstance(b.get("by_stars"), pd.DataFrame) and not b["by_stars"].empty:
         lines.append(b["by_stars"].to_string(index=False))
     return "\n".join(lines)
+
+
+def plain(rv: dict) -> list[str]:
+    """The week in a few plain sentences (no tables), for the Evidence page."""
+    out = []
+    d = rv.get("dfs", {}) or {}
+    sets = d.get("sets")
+    if isinstance(sets, pd.DataFrame) and not sets.empty:
+        s0 = sets.iloc[0]
+        verdict = ("beat" if s0["avg actual"] > s0["avg projected"] else "fell short of")
+        out.append(f"**DFS:** your lineups averaged **{s0['avg actual']:.0f} points** and {verdict} the "
+                   f"{s0['avg projected']:.0f} projected (best {s0['best']:.0f}).")
+        src = d.get("sources")
+        if isinstance(src, pd.DataFrame) and len(src) > 1:
+            top = src.sort_values("avg_actual", ascending=False).iloc[0]
+            out.append(f"Rebuilt from each source alone, **{top.source.split(' (')[0]}** would have scored most "
+                       f"({top.avg_actual:.0f}). One week says little about which source is best.")
+        sim = d.get("sim")
+        if isinstance(sim, pd.DataFrame) and not sim.empty:
+            r_ = sim.iloc[0]
+            diff = r_["simulated pick"] - r_["highest projection"]
+            out.append(f"🎲 Simulate's pick {'beat' if diff > 0 else 'did not beat'} the top-projected lineup "
+                       f"({r_['simulated pick']:.0f} vs {r_['highest projection']:.0f}).")
+    elif d.get("note") or d.get("error"):
+        out.append("**DFS:** no saved lineups to grade for this week — save your lineup before kickoff next time.")
+    p = (rv.get("picks", {}) or {}).get("summary") or {}
+    one = p.get("one per prop") or p.get("all logged")
+    if one:
+        rec = f"{one['won %']:.0f}% won"
+        res = "broke even" if abs(one["ROI %"]) < 1 else "made money" if one["ROI %"] > 0 else "lost money"
+        out.append(f"**Prop picks:** {one['picks']} picks, {rec} — they **{res}** ({one['ROI %']:+.1f}% per bet, "
+                   f"give or take {one['± (luck)']:.0f}% for luck).")
+        bs = (rv.get("picks", {}) or {}).get("by_stat")
+        if isinstance(bs, pd.DataFrame) and len(bs) > 1:
+            b_ = bs.sort_values("ROI %")
+            out.append(f"Best stat: {b_.iloc[-1].stat} ({b_.iloc[-1]['ROI %']:+.0f}%); worst: {b_.iloc[0].stat} "
+                       f"({b_.iloc[0]['ROI %']:+.0f}%).")
+    g = rv.get("games", {}) or {}
+    if g.get("n"):
+        try:
+            mk = float(g["margin miss: market"]); md = float(g["margin miss: model"])
+            out.append(f"**Games:** the model's score predictions were {'closer than' if md < mk else 'further off than'} "
+                       f"the betting line this week ({md:.1f} vs {mk:.1f} points off). Over many seasons the line wins, "
+                       "so game bets aren't recommended.")
+        except (KeyError, ValueError):
+            pass
+    if not out:
+        out.append("Nothing to grade for this week yet.")
+    return out

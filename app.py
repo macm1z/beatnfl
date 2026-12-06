@@ -1612,6 +1612,23 @@ with tab_yahoo:
 
 # ------------------------------------------------------------------ EVIDENCE
 with tab_evidence:
+    st.subheader("What the evidence says")
+    st.markdown(
+        "- **DFS projections:** mixing FantasyPros, Sleeper and the BeatNFL model works best — no single source wins "
+        "week after week. The model is weakest at quarterback, so QBs use FantasyPros and Sleeper only.\n"
+        "- **Prop picks:** when BeatNFL (the model and FantasyPros averaged) is **10+ points away from the betting line**, "
+        "the pick made money in **each of the last four seasons** — about **+9% per bet**, winning about 56%. Smaller "
+        "gaps don't make money. Losing weeks are normal.\n"
+        "- **★ picks (15+ points)** have not been reliably better — don't bet more on them.\n"
+        "- **Fair %** (the calibrated chance on Props and Picks) is the most accurate number in the app — more accurate "
+        "than the betting line alone in every season tested.\n"
+        "- **Game spreads and totals:** over many seasons the betting line is more accurate than the model, so the app "
+        "doesn't recommend game bets.\n"
+        "- **🎲 Simulate:** mixed so far — not proven better than simply taking the highest-projected lineup.\n"
+        "- **How to use it:** small, equal-size bets on the Picks list; check prices are fresh before betting.")
+    st.caption("Based on 2023–2026 tests with real sportsbook prices (about 10,000 props) and this season's live results. "
+               "Updated as new weeks are graded.")
+    st.divider()
     st.subheader("Weekly review")
     st.caption("How last week's lineups, prop picks, game numbers and BettingPros ratings landed — one place, graded "
                "on the box scores. One week is mostly luck: the model is changed only when the multi-season tests "
@@ -1632,338 +1649,345 @@ with tab_evidence:
     rv = ss.get("review")
     if rv:
         st.caption(f"{rv['season']} week {rv['week']} · {rv.get('games_final', '')}")
-        d_ = rv.get("dfs", {})
-        st.markdown("**DFS lineups**")
-        if isinstance(d_.get("sets"), pd.DataFrame) and not d_["sets"].empty:
-            show(d_["sets"])
-            if isinstance(d_.get("sources"), pd.DataFrame) and not d_["sources"].empty:
-                st.caption("The same lineups rebuilt from each projection source alone, scored on the real results:")
-                show(d_["sources"].rename(columns={"source": "Projections used", "avg_projected": "Avg projected",
-                                                   "avg_actual": "Avg actual", "players_projected": "Players covered"}))
-            if isinstance(d_.get("sim"), pd.DataFrame) and not d_["sim"].empty:
-                st.caption("Simulated pick vs highest-projected lineup, from the same pre-game projections (actual points):")
-                show(d_["sim"])
-        else:
-            st.caption(d_.get("note") or d_.get("error", ""))
-        p_ = rv.get("picks", {})
-        st.markdown("**Prop picks**")
-        if p_.get("summary"):
-            show(pd.DataFrame([{"count": k, **v} for k, v in p_["summary"].items()]))
-            if isinstance(p_.get("by_stat"), pd.DataFrame) and not p_["by_stat"].empty:
-                show(p_["by_stat"])
-        else:
-            st.caption(p_.get("error") or "No graded picks for this week.")
-        g_ = rv.get("games", {})
-        st.markdown("**Game model vs the closing line** (lower miss is better)")
-        if g_.get("n"):
-            show(pd.DataFrame([{"measure": k, "value": str(v)} for k, v in g_.items() if k != "n"]))
-        else:
-            st.caption(g_.get("error") or "No finished games.")
-        b_ = rv.get("bettingpros", {})
-        st.markdown("**BettingPros ratings** (your pre-game snapshots)")
-        st.caption(str(b_.get("verdict", b_.get("error", ""))))
-        if isinstance(b_.get("by_stars"), pd.DataFrame) and not b_["by_stars"].empty:
-            show(b_["by_stars"])
+        for _s in _rv.plain(rv):
+            st.markdown("- " + _s)
+        if st.toggle("Show the numbers", key="rv_numbers"):
+            d_ = rv.get("dfs", {})
+            st.markdown("**DFS lineups**")
+            if isinstance(d_.get("sets"), pd.DataFrame) and not d_["sets"].empty:
+                show(d_["sets"])
+                if isinstance(d_.get("sources"), pd.DataFrame) and not d_["sources"].empty:
+                    st.caption("The same lineups rebuilt from each projection source alone, scored on the real results:")
+                    show(d_["sources"].rename(columns={"source": "Projections used", "avg_projected": "Avg projected",
+                                                       "avg_actual": "Avg actual", "players_projected": "Players covered"}))
+                if isinstance(d_.get("sim"), pd.DataFrame) and not d_["sim"].empty:
+                    st.caption("Simulated pick vs highest-projected lineup, from the same pre-game projections (actual points):")
+                    show(d_["sim"])
+            else:
+                st.caption(d_.get("note") or d_.get("error", ""))
+            p_ = rv.get("picks", {})
+            st.markdown("**Prop picks**")
+            if p_.get("summary"):
+                show(pd.DataFrame([{"count": k, **v} for k, v in p_["summary"].items()]))
+                if isinstance(p_.get("by_stat"), pd.DataFrame) and not p_["by_stat"].empty:
+                    show(p_["by_stat"])
+            else:
+                st.caption(p_.get("error") or "No graded picks for this week.")
+            g_ = rv.get("games", {})
+            st.markdown("**Game model vs the closing line** (lower miss is better)")
+            if g_.get("n"):
+                show(pd.DataFrame([{"measure": k, "value": str(v)} for k, v in g_.items() if k != "n"]))
+            else:
+                st.caption(g_.get("error") or "No finished games.")
+            b_ = rv.get("bettingpros", {})
+            st.markdown("**BettingPros ratings** (your pre-game snapshots)")
+            st.caption(str(b_.get("verdict", b_.get("error", ""))))
+            if isinstance(b_.get("by_stars"), pd.DataFrame) and not b_["by_stars"].empty:
+                show(b_["by_stars"])
         with st.expander("Copy as text"):
             st.code(_rv.as_text(rv), language=None)
     st.divider()
-    from beatnfl.config import HOME as _H
-    files = sorted(glob.glob(str(_H / "evidence" / "backtest_*.json")))
-    bundled = APP_ROOT / "evidence" / "backtest_baseline.json"
-    if not files and bundled.exists():
-        files = [str(bundled)]
-    if st.button("Re-run historical tests (≈3 min)"):
-        from beatnfl import backtest
-        with st.spinner("Testing…"):
-            backtest.run(offline=offline, progress=lambda m: None)
-        st.rerun()
-    if files:
-        ev = json.loads(Path(files[-1]).read_text())
-        st.caption(f"Historical test, generated {ev['generated'][:10]}: each season {ev['seasons'][0]}–{ev['seasons'][-1]} "
-                   "is forecast by a model trained only on earlier seasons, using only games before each forecast.")
-        st.markdown("**DK points — average miss per player-game (lower is better)**")
-        pl = pd.DataFrame(ev["players"])
-        t, tc = tidy(pl[pl.season.astype(str) == "all"], {"pos": "Pos", "n": "Player-games", "mae_model": "Model",
-                    "mae_ewm": "Recent form", "mae_naive": "Season average", "bias_model": "Model bias"},
-                    ints=("Player-games",), two=("Model", "Recent form", "Season average", "Model bias"))
-        show(t, tc)
-        st.markdown("**Decision test — each week's top-N picks by method, average actual DK points**")
-        t, tc = tidy(pd.DataFrame(ev["picks"]), {"pos": "Pos", "top_n": "Top N", "weeks": "Weeks", "avg_pts_model": "Model picks",
-                    "avg_pts_naive": "Season-avg picks", "avg_pts_ewm": "Recent-form picks", "avg_pts_oracle": "Perfect hindsight",
-                    "model_beats_naive_weeks": "Model better in"},
-                    ints=("Top N", "Weeks"), one=("Model picks", "Season-avg picks", "Recent-form picks", "Perfect hindsight"))
-        t["Model better in"] = t["Model better in"].astype(str) + " of weeks"
-        show(t, tc)
-        st.markdown("**Prop stats** — lines in this test come from recent form, not sportsbooks; real lines are graded as you use Props")
-        pr = pd.DataFrame(ev["props"])
-        td = pr[pr.stat == "any_td"]
-        pr = pr[pr.stat != "any_td"].assign(stat=lambda d: d.stat.map(lambda x: {"pass_yds": "Pass yds", "pass_att": "Pass att",
-                 "pass_cmp": "Completions", "rush_yds": "Rush yds", "rush_att": "Rush att", "rec": "Receptions", "rec_yds": "Rec yds"}.get(x, x)))
-        t, tc = tidy(pr, {"stat": "Stat", "n": "Games", "mae_model": "Miss: model", "mae_baseline": "Miss: recent form",
-                    "brier_model": "Prob. score: model", "brier_coinflip": "Prob. score: 50/50", "confident_hit_rate": "Confident calls right"},
-                    ints=("Games",), two=("Miss: model", "Miss: recent form"), pct=("Confident calls right",))
-        tc.update({c_: st.column_config.NumberColumn(c_, format="%.3f") for c_ in ("Prob. score: model", "Prob. score: 50/50")})
-        show(t, tc)
-        if len(td):
-            st.caption(f"Anytime TD probability score: model {td.brier_model.iloc[0]:.3f} vs recent-form {td.brier_baseline.iloc[0]:.3f} "
-                       "(lower is better). Probability score = Brier score.")
-        st.markdown("**Defenses (DST)**")
-        t, tc = tidy(pd.DataFrame(ev["dst"]), {"season": "Season", "n": "Games", "mae_model": "Miss: model", "mae_ewm": "Miss: recent form",
-                    "rank_corr_model": "Ranking accuracy: model", "rank_corr_ewm": "Ranking accuracy: recent form"},
-                    two=("Miss: model", "Miss: recent form", "Ranking accuracy: model", "Ranking accuracy: recent form"))
-        t["Season"] = t["Season"].astype(str)
-        show(t, tc)
-        g = ev["games"]
-        st.markdown(f"**Games vs closing line** — {g['n_games']:,} games, {g['seasons']}. Break-even at -110 odds is 52.4%.")
-        c1, c2 = st.columns(2)
-        for col, key, lab in ((c1, "ats", "Spread"), (c2, "totals", "Total")):
-            t = pd.DataFrame(g[key]).assign(edge=lambda d: d.edge_pts.map(lambda x: f"{x}+ pts"))
-            t, tc = tidy(t, {"edge": f"{lab}: model differs by", "n": "Games", "win_rate": "Model side won"}, ints=("Games",),
-                        pct=("Model side won",))
-            with col:
-                show(t, tc)
-        st.caption(f"Average miss on the final margin: market {g['mae_margin']['spread_line']:.2f}, model "
-                   f"{g['mae_margin']['model_spread']:.2f} points. On the total: market {g['mae_total']['total_line']:.2f}, "
-                   f"model {g['mae_total']['model_total']:.2f}. The market is more accurate.")
-    st.markdown("**BettingPros track record — do their star ratings win at real prices?**")
-    if not S.bettingpros_api_key:
-        st.caption("Add your BettingPros API key in Settings to build this.")
-    else:
-        from beatnfl import bp_record as _bpr
-        from beatnfl.sources import bettingpros as _bps
-        st.caption("Used for props only (not DraftKings projections). Two records: **their archive** (finished weeks from BettingPros, ratings taken at face value) and "
-                   "**your snapshots** (their board as the app saved it before kickoff — can't be revised later). Graded at "
-                   "the best listed price and at the consensus price; break-even at -110 is 52.4%. Requests are limited per "
-                   f"day (**{_bps.remaining()}** left today), so the archive grows a few weeks per day — the evening "
-                   "automatic check does this for you.")
-        if st.button("Collect finished weeks now (uses today's spare requests)"):
-            with st.spinner("Downloading finished weeks and grading…"):
+    st.subheader("Detailed tests and tools")
+    st.caption("The tables behind the summary at the top: multi-season backtests, the props tests on real sportsbook "
+               "prices, BettingPros' record, and the buttons that re-run them. Only needed to check the details.")
+    if st.toggle("Show detailed tests and tools", key="ev_details"):
+        from beatnfl.config import HOME as _H
+        files = sorted(glob.glob(str(_H / "evidence" / "backtest_*.json")))
+        bundled = APP_ROOT / "evidence" / "backtest_baseline.json"
+        if not files and bundled.exists():
+            files = [str(bundled)]
+        if st.button("Re-run historical tests (≈3 min)"):
+            from beatnfl import backtest
+            with st.spinner("Testing…"):
+                backtest.run(offline=offline, progress=lambda m: None)
+            st.rerun()
+        if files:
+            ev = json.loads(Path(files[-1]).read_text())
+            st.caption(f"Historical test, generated {ev['generated'][:10]}: each season {ev['seasons'][0]}–{ev['seasons'][-1]} "
+                       "is forecast by a model trained only on earlier seasons, using only games before each forecast.")
+            st.markdown("**DK points — average miss per player-game (lower is better)**")
+            pl = pd.DataFrame(ev["players"])
+            t, tc = tidy(pl[pl.season.astype(str) == "all"], {"pos": "Pos", "n": "Player-games", "mae_model": "Model",
+                        "mae_ewm": "Recent form", "mae_naive": "Season average", "bias_model": "Model bias"},
+                        ints=("Player-games",), two=("Model", "Recent form", "Season average", "Model bias"))
+            show(t, tc)
+            st.markdown("**Decision test — each week's top-N picks by method, average actual DK points**")
+            t, tc = tidy(pd.DataFrame(ev["picks"]), {"pos": "Pos", "top_n": "Top N", "weeks": "Weeks", "avg_pts_model": "Model picks",
+                        "avg_pts_naive": "Season-avg picks", "avg_pts_ewm": "Recent-form picks", "avg_pts_oracle": "Perfect hindsight",
+                        "model_beats_naive_weeks": "Model better in"},
+                        ints=("Top N", "Weeks"), one=("Model picks", "Season-avg picks", "Recent-form picks", "Perfect hindsight"))
+            t["Model better in"] = t["Model better in"].astype(str) + " of weeks"
+            show(t, tc)
+            st.markdown("**Prop stats** — lines in this test come from recent form, not sportsbooks; real lines are graded as you use Props")
+            pr = pd.DataFrame(ev["props"])
+            td = pr[pr.stat == "any_td"]
+            pr = pr[pr.stat != "any_td"].assign(stat=lambda d: d.stat.map(lambda x: {"pass_yds": "Pass yds", "pass_att": "Pass att",
+                     "pass_cmp": "Completions", "rush_yds": "Rush yds", "rush_att": "Rush att", "rec": "Receptions", "rec_yds": "Rec yds"}.get(x, x)))
+            t, tc = tidy(pr, {"stat": "Stat", "n": "Games", "mae_model": "Miss: model", "mae_baseline": "Miss: recent form",
+                        "brier_model": "Prob. score: model", "brier_coinflip": "Prob. score: 50/50", "confident_hit_rate": "Confident calls right"},
+                        ints=("Games",), two=("Miss: model", "Miss: recent form"), pct=("Confident calls right",))
+            tc.update({c_: st.column_config.NumberColumn(c_, format="%.3f") for c_ in ("Prob. score: model", "Prob. score: 50/50")})
+            show(t, tc)
+            if len(td):
+                st.caption(f"Anytime TD probability score: model {td.brier_model.iloc[0]:.3f} vs recent-form {td.brier_baseline.iloc[0]:.3f} "
+                           "(lower is better). Probability score = Brier score.")
+            st.markdown("**Defenses (DST)**")
+            t, tc = tidy(pd.DataFrame(ev["dst"]), {"season": "Season", "n": "Games", "mae_model": "Miss: model", "mae_ewm": "Miss: recent form",
+                        "rank_corr_model": "Ranking accuracy: model", "rank_corr_ewm": "Ranking accuracy: recent form"},
+                        two=("Miss: model", "Miss: recent form", "Ranking accuracy: model", "Ranking accuracy: recent form"))
+            t["Season"] = t["Season"].astype(str)
+            show(t, tc)
+            g = ev["games"]
+            st.markdown(f"**Games vs closing line** — {g['n_games']:,} games, {g['seasons']}. Break-even at -110 odds is 52.4%.")
+            c1, c2 = st.columns(2)
+            for col, key, lab in ((c1, "ats", "Spread"), (c2, "totals", "Total")):
+                t = pd.DataFrame(g[key]).assign(edge=lambda d: d.edge_pts.map(lambda x: f"{x}+ pts"))
+                t, tc = tidy(t, {"edge": f"{lab}: model differs by", "n": "Games", "win_rate": "Model side won"}, ints=("Games",),
+                            pct=("Model side won",))
+                with col:
+                    show(t, tc)
+            st.caption(f"Average miss on the final margin: market {g['mae_margin']['spread_line']:.2f}, model "
+                       f"{g['mae_margin']['model_spread']:.2f} points. On the total: market {g['mae_total']['total_line']:.2f}, "
+                       f"model {g['mae_total']['model_total']:.2f}. The market is more accurate.")
+        st.markdown("**BettingPros track record — do their star ratings win at real prices?**")
+        if not S.bettingpros_api_key:
+            st.caption("Add your BettingPros API key in Settings to build this.")
+        else:
+            from beatnfl import bp_record as _bpr
+            from beatnfl.sources import bettingpros as _bps
+            st.caption("Used for props only (not DraftKings projections). Two records: **their archive** (finished weeks from BettingPros, ratings taken at face value) and "
+                       "**your snapshots** (their board as the app saved it before kickoff — can't be revised later). Graded at "
+                       "the best listed price and at the consensus price; break-even at -110 is 52.4%. Requests are limited per "
+                       f"day (**{_bps.remaining()}** left today), so the archive grows a few weeks per day — the evening "
+                       "automatic check does this for you.")
+            if st.button("Collect finished weeks now (uses today's spare requests)"):
+                with st.spinner("Downloading finished weeks and grading…"):
+                    try:
+                        r_bp = _bpr.daily(S.bettingpros_api_key, offline=offline)
+                        st.success(f"{r_bp['collect']['weeks_done']} finished weeks collected "
+                                   f"({len(r_bp['collect']['fetched_now'])} new) · {r_bp['collect']['requests_left']} requests left today"
+                                   + (" · stopped at today's limit — continues tomorrow" if r_bp["collect"]["stopped"] else ""))
+                    except StepError as e:
+                        st.error(e.as_text())
+            for nm_, lab_ in (("snapshots", "Your pre-game snapshots"), ("archive", "BettingPros' archive")):
+                res_ = _bpr.load_result(nm_)
+                if not res_:
+                    continue
+                st.markdown(f"*{lab_}* (graded {res_.get('generated', '')}): {res_['verdict']}")
+                inf_ = res_.get("info") or {}
+                if inf_.get("n"):
+                    st.markdown(f"Does it know more than the line? **{inf_['verdict']}**")
+                cfg_ = {"won_pct": "Won %", "roi_best_pct": "ROI at best price %", "roi_best_se": "± (luck)",
+                        "roi_cons_pct": "ROI at consensus %", "roi_cons_se": "± (luck) ",
+                        "their_win_prob_pct": "Their win % claim", "picks": "Picks"}
+                if not res_["by_stars"].empty:
+                    t, tc = tidy(res_["by_stars"], {"stars": "Stars", **cfg_}, ints=("Stars", "Picks"),
+                                 one=("Won %", "ROI at best price %", "± (luck)", "ROI at consensus %", "± (luck) ", "Their win % claim"))
+                    show(t, tc)
+                if not res_["by_market"].empty:
+                    with st.expander(f"{lab_} by market and by model"):
+                        t, tc = tidy(res_["by_market"], {"market": "Market", **cfg_}, ints=("Picks",),
+                                     one=("Won %", "ROI at best price %", "± (luck)", "ROI at consensus %", "± (luck) ", "Their win % claim"))
+                        show(t, tc)
+                        t, tc = tidy(res_["by_model"], {"model": "BettingPros model", **cfg_}, ints=("Picks",),
+                                     one=("Won %", "ROI at best price %", "± (luck)", "ROI at consensus %", "± (luck) ", "Their win % claim"))
+                        show(t, tc)
+                        bs_ = inf_.get("by_stat")
+                        if isinstance(bs_, pd.DataFrame) and not bs_.empty:
+                            st.caption("Information test by market — accuracy of the Over chance (lower is better) and the "
+                                       "weight BettingPros gets once the market price is known (real information ≈ 2× its ±).")
+                            t, tc = tidy(bs_, {"market": "Market", "props": "Props", "brier_market": "Market accuracy",
+                                               "brier_bp": "BettingPros accuracy", "bp_coef": "BP weight", "bp_se": "±",
+                                               "bp_z": "z"}, ints=("Props",), two=("BP weight", "±", "z"))
+                            show(t, tc)
+
+        st.markdown("**Props on real sportsbook lines — does the Picks rule hold up?**")
+        st.caption("Replays a past season with the model as it stood before that season: each prop's real Wednesday-evening "
+                   "price and closing price from every US book (Odds API historical data, paid plans). Picks = model differs "
+                   "from the midweek market by the threshold, taken at the best midweek price, graded on result and on "
+                   "closing-line value. Information only.")
+        from beatnfl import props_backtest as _pb
+        b1, b2, b3 = st.columns([1, 1, 2], vertical_alignment="bottom")
+        bt_season = b1.selectbox("Season", [2025, 2024, 2023], key="bt_season")
+        bt_res = b2.number_input("Keep at least (credits)", 0, 1_000_000, 4000, 500, key="bt_reserve",
+                                 help="The test stops before your Odds API credits drop below this, so weekly use is never starved. "
+                                      "Run it again after credits renew — finished parts are never paid for twice.")
+        try:
+            est = _pb.estimate(int(bt_season), offline=offline)
+            _q = _oq()
+            b3.caption(f"{est['games']} games · up to ~{est['credits_max']:,} credits (only markets books actually posted are charged)"
+                       + (f" · you have {int(_q['remaining']):,}" if _q.get("remaining") is not None else ""))
+        except StepError:
+            pass
+        if st.button("Run the props backtest", disabled=not S.odds_api_key):
+            with st.spinner("Rebuilding the model for that season and pulling historical prices (≈10–20 min)…"):
                 try:
-                    r_bp = _bpr.daily(S.bettingpros_api_key, offline=offline)
-                    st.success(f"{r_bp['collect']['weeks_done']} finished weeks collected "
-                               f"({len(r_bp['collect']['fetched_now'])} new) · {r_bp['collect']['requests_left']} requests left today"
-                               + (" · stopped at today's limit — continues tomorrow" if r_bp["collect"]["stopped"] else ""))
+                    _pb.run(S.odds_api_key, int(bt_season), reserve=float(bt_res), offline=offline)
                 except StepError as e:
                     st.error(e.as_text())
-        for nm_, lab_ in (("snapshots", "Your pre-game snapshots"), ("archive", "BettingPros' archive")):
-            res_ = _bpr.load_result(nm_)
-            if not res_:
+        pbf = sorted(glob.glob(str(_H / "evidence" / "props_backtest_*.json")))
+        for f_ in pbf[::-1]:
+            r_ = _pb.load_result(f_)
+            if not r_.get("n"):
+                st.info(f"{r_.get('season')}: {r_.get('note', 'no data')}")
                 continue
-            st.markdown(f"*{lab_}* (graded {res_.get('generated', '')}): {res_['verdict']}")
-            inf_ = res_.get("info") or {}
-            if inf_.get("n"):
-                st.markdown(f"Does it know more than the line? **{inf_['verdict']}**")
-            cfg_ = {"won_pct": "Won %", "roi_best_pct": "ROI at best price %", "roi_best_se": "± (luck)",
-                    "roi_cons_pct": "ROI at consensus %", "roi_cons_se": "± (luck) ",
-                    "their_win_prob_pct": "Their win % claim", "picks": "Picks"}
-            if not res_["by_stars"].empty:
-                t, tc = tidy(res_["by_stars"], {"stars": "Stars", **cfg_}, ints=("Stars", "Picks"),
-                             one=("Won %", "ROI at best price %", "± (luck)", "ROI at consensus %", "± (luck) ", "Their win % claim"))
-                show(t, tc)
-            if not res_["by_market"].empty:
-                with st.expander(f"{lab_} by market and by model"):
-                    t, tc = tidy(res_["by_market"], {"market": "Market", **cfg_}, ints=("Picks",),
-                                 one=("Won %", "ROI at best price %", "± (luck)", "ROI at consensus %", "± (luck) ", "Their win % claim"))
-                    show(t, tc)
-                    t, tc = tidy(res_["by_model"], {"model": "BettingPros model", **cfg_}, ints=("Picks",),
-                                 one=("Won %", "ROI at best price %", "± (luck)", "ROI at consensus %", "± (luck) ", "Their win % claim"))
-                    show(t, tc)
-                    bs_ = inf_.get("by_stat")
-                    if isinstance(bs_, pd.DataFrame) and not bs_.empty:
-                        st.caption("Information test by market — accuracy of the Over chance (lower is better) and the "
-                                   "weight BettingPros gets once the market price is known (real information ≈ 2× its ±).")
-                        t, tc = tidy(bs_, {"market": "Market", "props": "Props", "brier_market": "Market accuracy",
-                                           "brier_bp": "BettingPros accuracy", "bp_coef": "BP weight", "bp_se": "±",
-                                           "bp_z": "z"}, ints=("Props",), two=("BP weight", "±", "z"))
-                        show(t, tc)
-
-    st.markdown("**Props on real sportsbook lines — does the Picks rule hold up?**")
-    st.caption("Replays a past season with the model as it stood before that season: each prop's real Wednesday-evening "
-               "price and closing price from every US book (Odds API historical data, paid plans). Picks = model differs "
-               "from the midweek market by the threshold, taken at the best midweek price, graded on result and on "
-               "closing-line value. Information only.")
-    from beatnfl import props_backtest as _pb
-    b1, b2, b3 = st.columns([1, 1, 2], vertical_alignment="bottom")
-    bt_season = b1.selectbox("Season", [2025, 2024, 2023], key="bt_season")
-    bt_res = b2.number_input("Keep at least (credits)", 0, 1_000_000, 4000, 500, key="bt_reserve",
-                             help="The test stops before your Odds API credits drop below this, so weekly use is never starved. "
-                                  "Run it again after credits renew — finished parts are never paid for twice.")
-    try:
-        est = _pb.estimate(int(bt_season), offline=offline)
-        _q = _oq()
-        b3.caption(f"{est['games']} games · up to ~{est['credits_max']:,} credits (only markets books actually posted are charged)"
-                   + (f" · you have {int(_q['remaining']):,}" if _q.get("remaining") is not None else ""))
-    except StepError:
-        pass
-    if st.button("Run the props backtest", disabled=not S.odds_api_key):
-        with st.spinner("Rebuilding the model for that season and pulling historical prices (≈10–20 min)…"):
-            try:
-                _pb.run(S.odds_api_key, int(bt_season), reserve=float(bt_res), offline=offline)
-            except StepError as e:
-                st.error(e.as_text())
-    pbf = sorted(glob.glob(str(_H / "evidence" / "props_backtest_*.json")))
-    for f_ in pbf[::-1]:
-        r_ = _pb.load_result(f_)
-        if not r_.get("n"):
-            st.info(f"{r_.get('season')}: {r_.get('note', 'no data')}")
-            continue
-        head = (f"**{r_['season']}** · {r_['n']:,} props (one per player-game; alternate lines not double-counted), weeks "
-                f"{min(r_['weeks'])}–{max(r_['weeks'])}" if r_.get("weeks") else f"**{r_['season']}**")
-        if r_.get("status") == "paused":
-            head += " · ⏸ paused by the credit limit — run again after credits renew to finish the season"
-        st.markdown(head)
-        mi, br = r_.get("model_info", {}), r_.get("brier", {})
-        if mi:
-            verdict = ("the model adds real information beyond the sportsbook price" if mi["z"] >= 2 else
-                       "the model adds **no proven information** beyond the sportsbook price")
-            st.markdown(f"Verdict: {verdict} (weight {mi['coef']:+.2f} ± {mi['se']:.2f}; real information needs about 2× its ± or more).")
-        st.caption("Accuracy of the Over chance (Brier, lower is better; 0.2500 = calling everything 50/50): model "
-                   f"{br.get('model', float('nan')):.4f} · market midweek {br.get('market_midweek', float('nan')):.4f}"
-                   + (f" · market at close {br['market_close']:.4f}" if "market_close" in br else ""))
-        pt = pd.DataFrame([{**{k: v for k, v in x.items() if k not in ("by_stat", "sides")},
-                            "roi_under": (x.get("sides", {}).get("under") or {}).get("roi"),
-                            "roi_over": (x.get("sides", {}).get("over") or {}).get("roi")} for x in r_["picks"]])
-        t, tc = tidy(pt, {"threshold": "Model differs by (pts)", "n": "Picks", "win_rate": "Win %", "roi": "ROI %",
-                          "roi_se": "± (luck)", "roi_under": "ROI Unders %", "roi_over": "ROI Overs %",
-                          "clv_avg": "Avg CLV (pts)", "moved_toward": "Line moved toward %", "moved_away": "Line moved away %"},
-                     ints=("Model differs by (pts)", "Picks"),
-                     one=("Win %", "ROI %", "± (luck)", "ROI Unders %", "ROI Overs %", "Line moved toward %", "Line moved away %"),
-                     two=("Avg CLV (pts)",))
-        show(t, tc)
-    st.caption("ROI within its ± is indistinguishable from luck. Avg CLV compares your price (with the book's margin) to "
-               "the fair closing chance; 'Line moved toward' = how often the market moved to the pick's side by kickoff. "
-               "Break-even at -110 is 52.4%.")
-
-    st.markdown("**FantasyPros projection history (for testing props rules)**")
-    st.caption("Saves FantasyPros' weekly projections for 2023 and 2024 so the props rule (model and FantasyPros "
-               "averaged) can be tested on those seasons' real lines. Uses FantasyPros API calls only — no Odds API "
-               "credits. About 5 minutes; weeks already saved are skipped.")
-    if st.button("Download FantasyPros 2023–2024", disabled=offline or not S.fantasypros_api_key, key="fp_hist"):
-        from beatnfl.sources import fantasypros as _fph
-        _ph = st.empty()
-        try:
-            _res = _fph.download_history(S.fantasypros_api_key, progress=lambda m: _ph.caption(m))
-            _ph.empty()
-            st.success(" · ".join(f"{k}: {v['weeks']} weeks, {v['rows']:,} player rows" for k, v in _res.items())
-                       + " — saved in BeatNFL/evidence.")
-        except StepError as e:
-            st.error(e.as_text())
-
-    st.markdown("**FantasyPros vs Sleeper vs model — which to trust, by position**")
-    st.caption("Scores each source's published weekly projections against what actually happened (the model is "
-               "trained only on earlier seasons), then finds the blend with the smallest miss for each position — and, "
-               "for props, how much of FantasyPros' stat lines to mix into the model's stat forecasts.")
-    if st.button("Run the source test (≈10–15 min)"):
-        from beatnfl import backtest
-        with st.spinner("Downloading past projections and testing…"):
-            try:
-                backtest.source_compare(S.fantasypros_api_key, current_weights={"paid": S.w_paid, "sleeper": S.w_sleeper,
-                                                                                 "model": S.w_model}, offline=offline,
-                                        progress=lambda m: None)
-            except StepError as e:
-                st.error(e.as_text())
-    scf = sorted(glob.glob(str(_H / "evidence" / "source_compare_*.json")))
-    if scf:
-        c = json.loads(Path(scf[-1]).read_text())
-        for n_ in c.get("notes", []):
-            st.info(n_)
-        if c.get("by_pos"):
-            st.markdown(f"{c['n']:,} player-games, seasons {', '.join(map(str, c['seasons']))} · sources: "
-                        f"{', '.join(c['sources'])} · FantasyPros weeks: {c.get('weeks_fantasypros', 0)}")
-            ren = {"pos": "Pos", "n": "Player-games", "mae_paid": "Miss: FantasyPros", "mae_sleeper": "Miss: Sleeper",
-                   "mae_model": "Miss: model", "mae_current_blend": "Miss: your weights", "mae_best_blend": "Miss: best blend",
-                   "w_paid": "FantasyPros wt", "w_sleeper": "Sleeper wt", "w_model": "Model wt"}
-            t, tc = tidy(pd.DataFrame(c["by_pos"]), ren, ints=("Player-games",),
-                         two=tuple(v for k, v in ren.items() if k.startswith("mae")), pct=("FantasyPros wt", "Sleeper wt", "Model wt"))
+            head = (f"**{r_['season']}** · {r_['n']:,} props (one per player-game; alternate lines not double-counted), weeks "
+                    f"{min(r_['weeks'])}–{max(r_['weeks'])}" if r_.get("weeks") else f"**{r_['season']}**")
+            if r_.get("status") == "paused":
+                head += " · ⏸ paused by the credit limit — run again after credits renew to finish the season"
+            st.markdown(head)
+            mi, br = r_.get("model_info", {}), r_.get("brier", {})
+            if mi:
+                verdict = ("the model adds real information beyond the sportsbook price" if mi["z"] >= 2 else
+                           "the model adds **no proven information** beyond the sportsbook price")
+                st.markdown(f"Verdict: {verdict} (weight {mi['coef']:+.2f} ± {mi['se']:.2f}; real information needs about 2× its ± or more).")
+            st.caption("Accuracy of the Over chance (Brier, lower is better; 0.2500 = calling everything 50/50): model "
+                       f"{br.get('model', float('nan')):.4f} · market midweek {br.get('market_midweek', float('nan')):.4f}"
+                       + (f" · market at close {br['market_close']:.4f}" if "market_close" in br else ""))
+            pt = pd.DataFrame([{**{k: v for k, v in x.items() if k not in ("by_stat", "sides")},
+                                "roi_under": (x.get("sides", {}).get("under") or {}).get("roi"),
+                                "roi_over": (x.get("sides", {}).get("over") or {}).get("roi")} for x in r_["picks"]])
+            t, tc = tidy(pt, {"threshold": "Model differs by (pts)", "n": "Picks", "win_rate": "Win %", "roi": "ROI %",
+                              "roi_se": "± (luck)", "roi_under": "ROI Unders %", "roi_over": "ROI Overs %",
+                              "clv_avg": "Avg CLV (pts)", "moved_toward": "Line moved toward %", "moved_away": "Line moved away %"},
+                         ints=("Model differs by (pts)", "Picks"),
+                         one=("Win %", "ROI %", "± (luck)", "ROI Unders %", "ROI Overs %", "Line moved toward %", "Line moved away %"),
+                         two=("Avg CLV (pts)",))
             show(t, tc)
-            if c.get("stats"):
-                st.markdown("**Props: FantasyPros' stat lines vs the model's** (average miss; share = best mix)")
-                t, tc = tidy(pd.DataFrame(c["stats"]), {"stat": "Stat", "n": "Player-games", "mae_model": "Miss: model",
-                             "mae_fantasypros": "Miss: FantasyPros", "mae_blend": "Miss: mix", "w_fantasypros": "FantasyPros share"},
-                             ints=("Player-games",), two=("Miss: model", "Miss: FantasyPros", "Miss: mix"), pct=("FantasyPros share",))
-                show(t, tc)
-            u1, u2, u3 = st.columns([1.4, 1.4, 1.4])
-            if u1.button("Use for DraftKings", type="primary", help="Combined projection uses these weights per position."):
-                S.pos_weights = c.get("weights", {})
-                S.save()
-                st.success("Saved. Combined now uses these weights per position. Click ⟳ Refresh to apply.")
-            if c.get("stat_weights") and u2.button("Use for Props too",
-                                                  help="Props forecasts mix in FantasyPros' stat lines by these shares. Not yet tested "
-                                                       "against sportsbook lines: the picks calibration and track record were built on "
-                                                       "the model alone, so this changes which props get flagged."):
-                S.stat_weights = c.get("stat_weights", {})
-                S.save()
-                st.success("Saved. Props mixes in FantasyPros' stats by these shares. Click ⟳ Refresh to apply.")
-            if (S.pos_weights or S.stat_weights) and u3.button("Back to simple weights"):
-                S.pos_weights, S.stat_weights = {}, {}
-                S.save()
-                st.success("Back to the single weights in Settings. Click ⟳ Refresh to apply.")
-    elif S.pos_weights:
-        st.caption("Tested per-position weights are in use.")
-    with st.expander("Live check — your own frozen pregame projections, graded after the games"):
-        if st.button("Grade live weights"):
+        st.caption("ROI within its ± is indistinguishable from luck. Avg CLV compares your price (with the book's margin) to "
+                   "the fair closing chance; 'Line moved toward' = how often the market moved to the pick's side by kickoff. "
+                   "Break-even at -110 is 52.4%.")
+
+        st.markdown("**FantasyPros projection history (for testing props rules)**")
+        st.caption("Saves FantasyPros' weekly projections for 2023 and 2024 so the props rule (model and FantasyPros "
+                   "averaged) can be tested on those seasons' real lines. Uses FantasyPros API calls only — no Odds API "
+                   "credits. About 5 minutes; weeks already saved are skipped.")
+        if st.button("Download FantasyPros 2023–2024", disabled=offline or not S.fantasypros_api_key, key="fp_hist"):
+            from beatnfl.sources import fantasypros as _fph
+            _ph = st.empty()
+            try:
+                _res = _fph.download_history(S.fantasypros_api_key, progress=lambda m: _ph.caption(m))
+                _ph.empty()
+                st.success(" · ".join(f"{k}: {v['weeks']} weeks, {v['rows']:,} player rows" for k, v in _res.items())
+                           + " — saved in BeatNFL/evidence.")
+            except StepError as e:
+                st.error(e.as_text())
+
+        st.markdown("**FantasyPros vs Sleeper vs model — which to trust, by position**")
+        st.caption("Scores each source's published weekly projections against what actually happened (the model is "
+                   "trained only on earlier seasons), then finds the blend with the smallest miss for each position — and, "
+                   "for props, how much of FantasyPros' stat lines to mix into the model's stat forecasts.")
+        if st.button("Run the source test (≈10–15 min)"):
             from beatnfl import backtest
-            lw = backtest.live_weights(offline=offline)
-            if lw.get("weeks", 0) < 3:
-                st.info(f"{lw.get('weeks', 0)} finished week(s) graded so far — weights are suggested after 3. "
-                        "Each Refresh before kickoff freezes the numbers for this.")
-            else:
-                t, tc = tidy(pd.DataFrame(lw["by_pos"]), {"pos": "Pos", "n": "Player-games", "mae_paid": "Miss: FantasyPros",
-                             "mae_sleeper": "Miss: Sleeper", "mae_model": "Miss: model", "mae_best_blend": "Miss: best blend",
-                             "w_paid": "FantasyPros wt", "w_sleeper": "Sleeper wt", "w_model": "Model wt"},
-                             ints=("Player-games",), two=("Miss: FantasyPros", "Miss: Sleeper", "Miss: model", "Miss: best blend"),
-                             pct=("FantasyPros wt", "Sleeper wt", "Model wt"))
+            with st.spinner("Downloading past projections and testing…"):
+                try:
+                    backtest.source_compare(S.fantasypros_api_key, current_weights={"paid": S.w_paid, "sleeper": S.w_sleeper,
+                                                                                     "model": S.w_model}, offline=offline,
+                                            progress=lambda m: None)
+                except StepError as e:
+                    st.error(e.as_text())
+        scf = sorted(glob.glob(str(_H / "evidence" / "source_compare_*.json")))
+        if scf:
+            c = json.loads(Path(scf[-1]).read_text())
+            for n_ in c.get("notes", []):
+                st.info(n_)
+            if c.get("by_pos"):
+                st.markdown(f"{c['n']:,} player-games, seasons {', '.join(map(str, c['seasons']))} · sources: "
+                            f"{', '.join(c['sources'])} · FantasyPros weeks: {c.get('weeks_fantasypros', 0)}")
+                ren = {"pos": "Pos", "n": "Player-games", "mae_paid": "Miss: FantasyPros", "mae_sleeper": "Miss: Sleeper",
+                       "mae_model": "Miss: model", "mae_current_blend": "Miss: your weights", "mae_best_blend": "Miss: best blend",
+                       "w_paid": "FantasyPros wt", "w_sleeper": "Sleeper wt", "w_model": "Model wt"}
+                t, tc = tidy(pd.DataFrame(c["by_pos"]), ren, ints=("Player-games",),
+                             two=tuple(v for k, v in ren.items() if k.startswith("mae")), pct=("FantasyPros wt", "Sleeper wt", "Model wt"))
                 show(t, tc)
-                ss["live_w"] = lw["weights"]
-        if ss.get("live_w") and st.button("Use live weights"):
-            S.pos_weights = ss["live_w"]
-            S.save()
-            st.success("Saved. Click ⟳ Refresh to apply.")
-    blt = APP_ROOT / "evidence" / "book_lines_test.json"
-    if blt.exists():
-        m_ = json.loads(blt.read_text())
-        st.markdown(f"**Sportsbook lines in the model** — {m_['verdict']}")
-        st.dataframe(pd.DataFrame(m_["rows"]), hide_index=True)
-        st.caption(m_["note"] + " For DK points the 'book line' column is the model with the lines folded in.")
-    mvt = APP_ROOT / "evidence" / "model_variants.json"
-    if mvt.exists():
-        m_ = json.loads(mvt.read_text())
-        st.markdown(f"**Model settings tested** — {m_['verdict']}")
-        st.dataframe(pd.DataFrame(m_["rows"]), hide_index=True)
-        st.dataframe(pd.DataFrame(m_["stats"]), hide_index=True)
-    rgt = APP_ROOT / "evidence" / "ranges_test.json"
-    if rgt.exists():
-        m_ = json.loads(rgt.read_text())
-        st.markdown(f"**Floor / ceiling ranges** — {m_['verdict']}")
-        st.dataframe(pd.DataFrame(m_["rows"]).astype(str), hide_index=True)
-    qab = APP_ROOT / "evidence" / "qb_weather_ab_test.json"
-    if qab.exists():
-        m_ = json.loads(qab.read_text())
-        st.markdown(f"**Starting QB and weather as model inputs** — {m_['verdict']}")
-        st.dataframe(pd.DataFrame(m_["rows"]), hide_index=True)
-    sab = APP_ROOT / "evidence" / "snaps_ab_test.json"
-    if sab.exists():
-        m_ = json.loads(sab.read_text())
-        st.markdown(f"**Snap share as a model input** — {m_['verdict']}")
-        st.dataframe(pd.DataFrame(m_["rows"]), hide_index=True)
-    iab = APP_ROOT / "evidence" / "injury_ab_test.json"
-    if iab.exists():
-        m_ = json.loads(iab.read_text())
-        st.markdown(f"**Practice reports as model inputs** — {m_['verdict']}")
-        st.dataframe(pd.DataFrame(m_["rows"]), hide_index=True)
-    mab = APP_ROOT / "evidence" / "matchup_ab_test.json"
-    if mab.exists():
-        m = json.loads(mab.read_text())
-        st.markdown(f"**Matchup stats as model inputs** — {m['verdict']}")
-        t = pd.DataFrame(m["rows"]).assign(Season=lambda d: d.Season.astype(str))
-        st.dataframe(t, hide_index=True)
-    st.subheader("Live grading (true pregame forecasts)")
-    if st.button("Grade frozen forecasts"):
-        from beatnfl import backtest, research
-        gr = backtest.grade_frozen(offline=offline)
-        st.dataframe(gr if not gr.empty else pd.DataFrame({"note": ["No finished slates with pregame runs yet."]}),
-                     hide_index=True)
-        st.write(research.grade_props(offline=offline))
+                if c.get("stats"):
+                    st.markdown("**Props: FantasyPros' stat lines vs the model's** (average miss; share = best mix)")
+                    t, tc = tidy(pd.DataFrame(c["stats"]), {"stat": "Stat", "n": "Player-games", "mae_model": "Miss: model",
+                                 "mae_fantasypros": "Miss: FantasyPros", "mae_blend": "Miss: mix", "w_fantasypros": "FantasyPros share"},
+                                 ints=("Player-games",), two=("Miss: model", "Miss: FantasyPros", "Miss: mix"), pct=("FantasyPros share",))
+                    show(t, tc)
+                u1, u2, u3 = st.columns([1.4, 1.4, 1.4])
+                if u1.button("Use for DraftKings", type="primary", help="Combined projection uses these weights per position."):
+                    S.pos_weights = c.get("weights", {})
+                    S.save()
+                    st.success("Saved. Combined now uses these weights per position. Click ⟳ Refresh to apply.")
+                if c.get("stat_weights") and u2.button("Use for Props too",
+                                                      help="Props forecasts mix in FantasyPros' stat lines by these shares. Not yet tested "
+                                                           "against sportsbook lines: the picks calibration and track record were built on "
+                                                           "the model alone, so this changes which props get flagged."):
+                    S.stat_weights = c.get("stat_weights", {})
+                    S.save()
+                    st.success("Saved. Props mixes in FantasyPros' stats by these shares. Click ⟳ Refresh to apply.")
+                if (S.pos_weights or S.stat_weights) and u3.button("Back to simple weights"):
+                    S.pos_weights, S.stat_weights = {}, {}
+                    S.save()
+                    st.success("Back to the single weights in Settings. Click ⟳ Refresh to apply.")
+        elif S.pos_weights:
+            st.caption("Tested per-position weights are in use.")
+        with st.expander("Live check — your own frozen pregame projections, graded after the games"):
+            if st.button("Grade live weights"):
+                from beatnfl import backtest
+                lw = backtest.live_weights(offline=offline)
+                if lw.get("weeks", 0) < 3:
+                    st.info(f"{lw.get('weeks', 0)} finished week(s) graded so far — weights are suggested after 3. "
+                            "Each Refresh before kickoff freezes the numbers for this.")
+                else:
+                    t, tc = tidy(pd.DataFrame(lw["by_pos"]), {"pos": "Pos", "n": "Player-games", "mae_paid": "Miss: FantasyPros",
+                                 "mae_sleeper": "Miss: Sleeper", "mae_model": "Miss: model", "mae_best_blend": "Miss: best blend",
+                                 "w_paid": "FantasyPros wt", "w_sleeper": "Sleeper wt", "w_model": "Model wt"},
+                                 ints=("Player-games",), two=("Miss: FantasyPros", "Miss: Sleeper", "Miss: model", "Miss: best blend"),
+                                 pct=("FantasyPros wt", "Sleeper wt", "Model wt"))
+                    show(t, tc)
+                    ss["live_w"] = lw["weights"]
+            if ss.get("live_w") and st.button("Use live weights"):
+                S.pos_weights = ss["live_w"]
+                S.save()
+                st.success("Saved. Click ⟳ Refresh to apply.")
+        blt = APP_ROOT / "evidence" / "book_lines_test.json"
+        if blt.exists():
+            m_ = json.loads(blt.read_text())
+            st.markdown(f"**Sportsbook lines in the model** — {m_['verdict']}")
+            st.dataframe(pd.DataFrame(m_["rows"]), hide_index=True)
+            st.caption(m_["note"] + " For DK points the 'book line' column is the model with the lines folded in.")
+        mvt = APP_ROOT / "evidence" / "model_variants.json"
+        if mvt.exists():
+            m_ = json.loads(mvt.read_text())
+            st.markdown(f"**Model settings tested** — {m_['verdict']}")
+            st.dataframe(pd.DataFrame(m_["rows"]), hide_index=True)
+            st.dataframe(pd.DataFrame(m_["stats"]), hide_index=True)
+        rgt = APP_ROOT / "evidence" / "ranges_test.json"
+        if rgt.exists():
+            m_ = json.loads(rgt.read_text())
+            st.markdown(f"**Floor / ceiling ranges** — {m_['verdict']}")
+            st.dataframe(pd.DataFrame(m_["rows"]).astype(str), hide_index=True)
+        qab = APP_ROOT / "evidence" / "qb_weather_ab_test.json"
+        if qab.exists():
+            m_ = json.loads(qab.read_text())
+            st.markdown(f"**Starting QB and weather as model inputs** — {m_['verdict']}")
+            st.dataframe(pd.DataFrame(m_["rows"]), hide_index=True)
+        sab = APP_ROOT / "evidence" / "snaps_ab_test.json"
+        if sab.exists():
+            m_ = json.loads(sab.read_text())
+            st.markdown(f"**Snap share as a model input** — {m_['verdict']}")
+            st.dataframe(pd.DataFrame(m_["rows"]), hide_index=True)
+        iab = APP_ROOT / "evidence" / "injury_ab_test.json"
+        if iab.exists():
+            m_ = json.loads(iab.read_text())
+            st.markdown(f"**Practice reports as model inputs** — {m_['verdict']}")
+            st.dataframe(pd.DataFrame(m_["rows"]), hide_index=True)
+        mab = APP_ROOT / "evidence" / "matchup_ab_test.json"
+        if mab.exists():
+            m = json.loads(mab.read_text())
+            st.markdown(f"**Matchup stats as model inputs** — {m['verdict']}")
+            t = pd.DataFrame(m["rows"]).assign(Season=lambda d: d.Season.astype(str))
+            st.dataframe(t, hide_index=True)
+        st.subheader("Live grading (true pregame forecasts)")
+        if st.button("Grade frozen forecasts"):
+            from beatnfl import backtest, research
+            gr = backtest.grade_frozen(offline=offline)
+            st.dataframe(gr if not gr.empty else pd.DataFrame({"note": ["No finished slates with pregame runs yet."]}),
+                         hide_index=True)
+            st.write(research.grade_props(offline=offline))
 
 # ------------------------------------------------------------------ STATUS
 with tab_status:

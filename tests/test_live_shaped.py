@@ -228,6 +228,8 @@ def test_app_every_button(live, monkeypatch):
               "Forecast every player this week", "Load props", "Grade frozen forecasts", "Grade live weights", "Copy diagnostics", "Check for updates",
               "🔎 Find this week's picks", "Grade picks", "Record closing prices now", "Use for DraftKings", "Use for Props too", "📊 Grade against actual results", "⟳ Refresh", "🔄 Full refresh now", "Load props"]
     at.text_area(key="pasted_proj").input(live["_paste"])
+    at.toggle(key="ev_details").set_value(True).run()          # Evidence: show the detailed tests and their buttons
+    assert not at.exception, [e.value for e in at.exception]
     for lab in labels:
         btn = [b for b in at.button if b.label == lab]
         assert btn, f"button missing: {lab}"
@@ -292,6 +294,9 @@ def test_app_every_button(live, monkeypatch):
     [b for b in at.button if b.label == "📋 Review this week"][0].click().run()
     assert not at.exception, [e.value for e in at.exception]
     assert at.session_state["review"]["week"] >= 1
+    assert any(m.value.startswith("- ") for m in at.markdown)       # plain-English summary lines
+    at.toggle(key="rv_numbers").set_value(True).run()
+    assert not at.exception, [e.value for e in at.exception]
     # contest types: each builds; single entry gives best + 2 backups, multi-entry the full set
     for ct, n in (("cash", 3), ("multi", None), ("se", 3)):
         at.radio(key="contest").set_value(ct).run()
