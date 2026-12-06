@@ -946,6 +946,8 @@ with tab_games:
                         leg_ = _pl.game_leg(r_, raw_all)
                         if leg_["id"] not in {x["id"] for x in pl_}:
                             pl_.append(leg_)
+                    ss["parlay_v"] = ss.get("parlay_v", 0) + 1
+                    st.toast(f"Parlay has {len(pl_)} legs — open the Parlay tab.")
                     st.success(f"Parlay has {len(pl_)} legs — open the **Parlay** tab.")
                 st.caption("Spread, moneyline and total each have their own chance. Differences of a couple of points "
                            "are within normal noise. Click any column header to sort.")
@@ -1196,6 +1198,8 @@ with tab_props:
                         leg_ = _pl.prop_leg(b, r_["_key"], r_["_side"] or "Over")
                         if leg_ and leg_["id"] not in {x["id"] for x in pl_}:
                             pl_.append(leg_)
+                    ss["parlay_v"] = ss.get("parlay_v", 0) + 1     # fresh leg table: old Remove/side edits don't carry over
+                    st.toast(f"Parlay has {len(pl_)} legs — open the Parlay tab.")
                     st.success(f"Parlay has {len(pl_)} legs — open the **Parlay** tab.")
                 a2.caption("Tick rows (left edge) to add them to a parlay. Props without a lean are added as Over — "
                            "switch the side on the Parlay tab.")
