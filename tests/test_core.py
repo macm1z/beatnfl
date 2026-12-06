@@ -1451,8 +1451,12 @@ def test_parlay_suggest_rules():
                          "under_price": -110 if bk == "draftkings" else -105, "model_p_over": mp, "book_p_over": bp,
                          "commence": "2099-01-01T18:00:00Z"})
     b = pd.DataFrame(rows)
-    s = parlay.suggest(b, ["draftkings", "fanduel"], sizes=(2, 3))
+    assert parlay.suggest(b, ["draftkings", "fanduel"]).empty          # only 2 books quote these → fails the 4-book check
+    s = parlay.suggest(b, ["draftkings", "fanduel"], sizes=(2, 3), min_books=2)
     assert len(s) and (s["Expected return %"] > 0).all()
+    assert set(parlay.suggest(b, ["draftkings", "fanduel"], min_books=2).Legs) == {2}   # 2 legs by default
+    nine = b.assign(model_p_over=np.where(b.player == "B", 0.59, b.model_p_over))       # B now only 9 pts → not a leg
+    assert not parlay.suggest(nine, ["draftkings", "fanduel"], min_books=2).Parlay.str.contains("B Over").any()
     for keys in s._keys:
         games = [k.split("|")[0] for k in keys]
         assert len(set(games)) == len(games)               # one leg per game
@@ -1460,7 +1464,7 @@ def test_parlay_suggest_rules():
     assert set(s.Legs) <= {2, 3}
     under_only = s[s.Parlay.str.contains("A Under")]
     assert (under_only.Book == "FanDuel").all()            # Unders pay more at FanDuel (−105) → priced there
-    assert parlay.suggest(b, ["draftkings"], include_started=False, now=pd.Timestamp("2100-01-01", tz="UTC")).empty
+    assert parlay.suggest(b, ["draftkings"], include_started=False, now=pd.Timestamp("2100-01-01", tz="UTC"), min_books=2).empty
 
 
 def test_props_best_bets_order():

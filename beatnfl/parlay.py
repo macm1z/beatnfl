@@ -240,8 +240,9 @@ def _side_price(q: dict, side: str):
 MAX_GAP = 35.0   # leans this far from the market are more often a model blind spot (role change, news) — left out
 
 
-def suggest(board: pd.DataFrame, books: list | None = None, sizes=(2, 3), top: int = 10, pool: int = 24,
-            max_uses: int = 3, include_started: bool = False, now=None, max_gap: float = MAX_GAP) -> pd.DataFrame:
+def suggest(board: pd.DataFrame, books: list | None = None, sizes=(2,), top: int = 10, pool: int = 24,
+            max_uses: int = 3, include_started: bool = False, now=None, max_gap: float = MAX_GAP,
+            min_gap: float | None = None, min_books: int = 4) -> pd.DataFrame:
     """2–3 leg parlays from this week's prop leans (model vs market 8+ points), one leg per game.
 
     Each leg's chance is Fair % (model and market mixed, see research.fair_prob); legs are treated as
@@ -250,7 +251,8 @@ def suggest(board: pd.DataFrame, books: list | None = None, sizes=(2, 3), top: i
     return at Fair %. Information only — parlays multiply the book's margin, and the singles edge behind
     these legs is a few percent at best (2024–25 backtests)."""
     from itertools import combinations
-    from .research import LEAN_MIN, fair_prob, started
+    from .research import MIN_DIFF, fair_prob, started
+    min_gap = MIN_DIFF if min_gap is None else min_gap      # legs must meet the Picks rule (10+ pts; +9% over 2023–26)
     if board is None or board.empty:
         return pd.DataFrame()
     b = board[board.stat != "any_td"]
@@ -268,7 +270,7 @@ def suggest(board: pd.DataFrame, books: list | None = None, sizes=(2, 3), top: i
         if pd.isna(mp) or pd.isna(bp):
             continue
         diff = (lp - bp) * 100
-        if abs(diff) < LEAN_MIN or abs(diff) > max_gap:
+        if abs(diff) < min_gap or abs(diff) > max_gap or x.book.nunique() < min_books:
             continue
         side = "Over" if diff > 0 else "Under"
         f = float(fair_prob(mp, bp, fp_p=fpp))
