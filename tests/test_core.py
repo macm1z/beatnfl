@@ -331,6 +331,35 @@ def test_props_board_offline(monkeypatch):
     bj = board[board.player == "Bijan Robinson"].iloc[0]
     assert abs(bj.model_p_over - 0.62) < 1e-9
     assert len(storage.quotes("prop")) >= 2
+    # the fixture game (CHI @ ATL, Oct 18) is week 6: asking for week 5 must refuse, not price it with week 5 forecasts
+    with pytest.raises(StepError, match="week 5"):
+        research.props_board("k", 2026, 5, fc, pm, ["player_reception_yds"])
+
+
+def _sched_fixture():
+    return pd.DataFrame({"season": [2026] * 4, "week": [5, 6, 12, 13], "home_team": ["ATL", "ATL", "BUF", "SEA"],
+                         "away_team": ["TB", "CHI", "NE", "DAL"],
+                         "gameday": ["2026-10-11", "2026-10-18", "2026-11-30", "2026-12-07"]})
+
+
+@pytest.fixture(autouse=True)
+def _offline_schedule(monkeypatch):
+    from beatnfl.sources import nflverse
+    monkeypatch.setattr(nflverse, "schedules", lambda *a, **k: _sched_fixture())
+
+
+def test_week_events_keeps_only_that_weeks_games():
+    from beatnfl import research
+    mnf = {"id": "e1", "home_team": "Seattle Seahawks", "away_team": "Dallas Cowboys", "commence_time": "2026-12-08T01:15:00Z"}
+    old = {"id": "e2", "home_team": "Atlanta Falcons", "away_team": "Chicago Bears", "commence_time": "2026-12-20T18:00:00Z"}
+    keep, dropped = research.week_events([mnf, old], 2026, 13, _sched_fixture())
+    assert [e["id"] for e in keep] == ["e1"] and dropped == 1          # Monday night (01:15 UTC Tuesday) is week 13
+    keep, dropped = research.week_events([mnf], 2026, 12, _sched_fixture())   # the v2.9.1 bug: Props set to week 12
+    assert keep == [] and dropped == 1
+    keep, dropped = research.week_events([mnf], 2027, 1, _sched_fixture())    # week not in the schedule → no check
+    assert len(keep) == 1 and dropped == 0
+    keep, dropped = research.week_events([mnf, old], 2026, 6, _sched_fixture())   # same teams, wrong date → dropped
+    assert keep == [] and dropped == 2
 
 
 def test_old_salary_file_is_refused_not_substituted(tmp_path):

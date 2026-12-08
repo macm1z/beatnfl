@@ -1311,10 +1311,12 @@ with tab_picks:
     st.caption("Rule being tested: Over or Under, model 10+ points from the market, FantasyPros agrees (when your key is "
                "set), best price at your sportsbooks. Each pick is logged with that price and graded on the result and the "
                "closing line; Overs (added after week 7) and Unders are scored separately.")
-    season_k, week_k = int(ss.get("p_season")), int(ss.get("p_week"))
+    # always the current week: picks are forecasts for the games the books list now, so another week's forecasts
+    # would be wrong (v2.9.2 — Monday night of week 13 was logged with week 12 forecasts when Props showed week 12)
+    season_k, week_k = (int(x) for x in ss["current_week"])
     c1, c2 = st.columns([1.4, 3], vertical_alignment="center")
     find = c1.button("🔎 Find this week's picks", type="primary", width="stretch", disabled=not S.odds_api_key)
-    c2.caption(f"{season_k} week {week_k} (change the week on the Props tab). Uses about 5 Odds API credits per game."
+    c2.caption(f"{season_k} week {week_k} (always the current week). Uses about 5 Odds API credits per game."
                if S.odds_api_key else "Needs an Odds API key in Settings.")
     if find:
         with st.spinner("Forecasting, pulling props from every book, comparing with FantasyPros…"):

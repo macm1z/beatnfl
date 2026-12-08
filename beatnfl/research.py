@@ -240,6 +240,34 @@ def add_fp_chance(b: pd.DataFrame, fp: pd.DataFrame | None, pm) -> pd.DataFrame:
     return b
 
 
+def week_events(evs: list[dict], season: int, week: int, sched: pd.DataFrame | None = None,
+                offline=False) -> tuple[list[dict], int]:
+    """Keep only the sportsbook events that are games of `season` `week`: same home and away team, kickoff within
+    3 days of the scheduled day. The Odds API lists whatever is coming up next, whatever week was asked for.
+    Returns (kept events, number dropped). If the schedule can't be read or lacks the week, nothing is dropped."""
+    if sched is None:
+        try:
+            sched = nv.schedules(offline=offline)
+        except StepError:
+            return evs, 0
+    wk = sched[(sched.season == season) & (sched.week == week)]
+    if wk.empty:
+        return evs, 0
+    keep = []
+    for e in evs:
+        h = odds.FULL_TO_ABBR.get(e.get("home_team"), e.get("home_team"))
+        a = odds.FULL_TO_ABBR.get(e.get("away_team"), e.get("away_team"))
+        g = wk[(wk.home_team == h) & (wk.away_team == a)]
+        if g.empty:
+            continue
+        ct = pd.to_datetime(e.get("commence_time"), utc=True, errors="coerce")
+        day = pd.to_datetime(str(g.gameday.iloc[0]), errors="coerce")
+        if pd.notna(ct) and pd.notna(day) and abs((ct.tz_localize(None).normalize() - day).days) > 3:
+            continue
+        keep.append(e)
+    return keep, len(evs) - len(keep)
+
+
 def props_board(key: str, season: int, week: int, fc: pd.DataFrame, pm, markets=None, event_ids=None,
                 offline=False, progress=lambda m: None, fp: pd.DataFrame | None = None,
                 fresh: bool = False) -> tuple[pd.DataFrame, dict]:
@@ -247,8 +275,14 @@ def props_board(key: str, season: int, week: int, fc: pd.DataFrame, pm, markets=
     evs = odds.events(key, offline=offline)
     if event_ids:
         evs = [e for e in evs if e["id"] in event_ids]
+    evs, other = week_events(evs, season, week, offline=offline)
+    if not evs and other:
+        raise StepError("Props", f"None of the {other} games the books list right now are in {season} week {week}.",
+                        "The books only list upcoming games. Pricing them with another week's forecasts gives wrong "
+                        "chances (this happened with Monday night of week 13: picks forecast for week 12).",
+                        "Set the week back to the current week (Props tab → ✓ current week) and try again.")
     markets = markets or CORE_PROP_MARKETS
-    rows, info = [], {"games": 0, "credits_est": 0}
+    rows, info = [], {"games": 0, "credits_est": 0, "other_week_games": other}
     for e in evs:
         h = odds.FULL_TO_ABBR.get(e["home_team"], e["home_team"])
         a = odds.FULL_TO_ABBR.get(e["away_team"], e["away_team"])
