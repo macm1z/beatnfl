@@ -1585,3 +1585,53 @@ def test_parlay_combined_links():
     fd = ["https://sportsbook.fanduel.com/addToBetslip?marketId=42.1&selectionId=10", "https://sportsbook.fanduel.com/addToBetslip?marketId=42.2&selectionId=20"]
     assert combined_link("fanduel", fd) == "https://sportsbook.fanduel.com/addToBetslip?marketId=42.1,42.2&selectionId=10,20"
     assert combined_link("draftkings", dk[:1] + [None]) is None and combined_link("betmgm", dk) is None
+
+
+def test_weather_wind_cut():
+    from beatnfl.sources import weather
+    pool = pd.DataFrame([{"game": "KC@BUF", "pos": "QB", "proj": 20.0, "p_dk_floor": 10.0, "p_dk_ceiling": 30.0},
+                         {"game": "KC@BUF", "pos": "RB", "proj": 10.0},
+                         {"game": "TEN@DET", "pos": "QB", "proj": 20.0}])
+    gw = pd.DataFrame([{"game": "KC@BUF", "wind_mph": 18.0, "roof": "outdoor"}, {"game": "TEN@DET", "wind_mph": None, "roof": "dome"}])
+    p = weather.apply(pool, gw)
+    assert p.proj.tolist()[0] == round(20 * (1 - weather.WIND_CUT["15+"]["QB"]), 2)
+    assert p.proj.tolist()[2] == 20.0 and p.proj_weather_adj.tolist()[2] == 0.0
+    assert weather.band(12) == "10-14" and weather.band(9) is None and weather.band(None) is None
+    assert "KC@BUF 18 mph" in weather.summary(gw)
+    assert weather.STADIUMS["DET"][2] == "dome" and weather.STADIUMS["BUF"][2] == "outdoor"
+
+
+def test_weather_game_wind(monkeypatch):
+    from beatnfl.sources import weather
+    def fake(url, params=None, **kw):
+        assert params["latitude"] == weather.STADIUMS["BUF"][0]
+        return {"hourly": {"time": ["2026-12-13T17:00", "2026-12-13T18:00"], "wind_speed_10m": [9.0, 16.0],
+                           "precipitation": [0, 0.4]}}, None
+    monkeypatch.setattr(weather, "fetch_json", fake)
+    pool = pd.DataFrame([{"game": "KC@BUF", "start_utc": "2026-12-13T18:00:00Z"}, {"game": "TEN@DET", "start_utc": "2026-12-13T18:00:00Z"}])
+    gw = weather.game_wind(pool).set_index("game")
+    assert gw.at["KC@BUF", "wind_mph"] == 16.0 and pd.isna(gw.at["TEN@DET", "wind_mph"])
+
+
+def test_auto_update_swaps_only_for_3pt_gain(monkeypatch):
+    from types import SimpleNamespace
+    from beatnfl import pipeline, storage
+    from beatnfl.config import Settings
+    pool = pd.DataFrame({"dk_id": [1, 2, 3], "key": ["a", "b", "c"], "name": ["A", "B", "C"], "proj": [10.0, 10.0, 15.0],
+                         "start_utc": ["2099-01-01T18:00:00Z"] * 3})
+    run = SimpleNamespace(pool=pool, season=2026, week=14, slate=SimpleNamespace(slate=SimpleNamespace(draft_group_id=9)))
+    monkeypatch.setattr(storage, "list_lineup_sets", lambda: pd.DataFrame({"id": [5], "season": [2026], "week": [14], "draft_group_id": ["9"]}))
+    monkeypatch.setattr(storage, "load_lineup_set", lambda i: {"lineups": [[1, 2]], "projection_run_id": 1, "name": "wk14"})
+    monkeypatch.setattr(storage, "get_projection_run", lambda i: ({}, pool))
+    built = {"lu": [[1, 3]]}
+    monkeypatch.setattr(pipeline, "build_lineups", lambda r, o: {"result": SimpleNamespace(lineups=built["lu"])})
+    saved = []
+    monkeypatch.setattr(pipeline, "save_lineups", lambda r, out, name, export_files=False: saved.append(name) or {"set_id": 6, "files": []})
+    s = Settings(); s.contest = "se"
+    r = pipeline.auto_update(run, s)                       # 25 vs 20 → +5 → swap
+    assert r["set_id"] == 6 and r["gain"] == 5.0 and r["out"] == ["B"] and r["in"] == ["C"] and "updated" in saved[0]
+    pool.loc[2, "proj"] = 11.0                             # +1 only → keep
+    r = pipeline.auto_update(run, s)
+    assert r["kept"] and r["set_id"] is None and len(saved) == 1
+    s.contest = "multi"
+    assert pipeline.auto_update(run, s) is None

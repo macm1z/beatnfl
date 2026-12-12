@@ -73,7 +73,7 @@ def newest_salary_file() -> Path | None:
 
 def run_week(settings: Settings | None = None, *, salary_file: Path | bytes | None = None, draft_group_id: str | None = None,
              paid_file: Path | bytes | None = None, use_model: bool = True, offline: bool = False,
-             progress=lambda m: None) -> WeekRun:
+             progress=lambda m: None, book_lines: bool = True) -> WeekRun:
     _setup_log()
     s = settings or Settings.load()
     run = WeekRun()
@@ -273,7 +273,7 @@ def run_week(settings: Settings | None = None, *, salary_file: Path | bytes | No
             pm, dm, meta = train.get_models(offline=offline, progress=progress)
             run.model_meta = meta
             res, warns, info = train.forecast(pool, sp_players, pm, dm, run.lines, offline=offline)
-            if s.odds_api_key and s.use_book_lines:
+            if s.odds_api_key and s.use_book_lines and book_lines:
                 progress("Reading sportsbook prop lines…")
                 try:
                     from . import market
@@ -316,6 +316,14 @@ def run_week(settings: Settings | None = None, *, salary_file: Path | bytes | No
     big_missing = missing[missing.salary >= 5000]
     run.add("5. Blend", "warn" if len(big_missing) else "ok", msg,
             "Add a paid projection file to cover them." if len(big_missing) else "")
+    if getattr(s, "use_weather", True):
+        try:
+            from .sources import weather
+            gw = weather.game_wind(pool, offline=offline)
+            pool = weather.apply(pool, gw)
+            run.add("5b. Weather", "ok", weather.summary(gw))
+        except Exception as e:  # noqa: BLE001
+            _err(run, "5b. Weather", e, status="warn")
     run.pool = pool
 
     # 6 ---------------------------------------------------------------- freeze
@@ -393,6 +401,50 @@ def lineup_alerts(run: WeekRun) -> pd.DataFrame:
         return out
     return (out.groupby(["set", "set_name", "dk_id", "player", "team", "status"], as_index=False)
                .agg(lineups=("lineup", "nunique")).sort_values(["status", "lineups"], ascending=[True, False]))
+
+
+def auto_update(run: WeekRun, settings: Settings, now=None, min_gain: float = 3.0) -> dict | None:
+    """Sunday 11:50 (before the 1 PM lock): with the latest projections (news, injury lists, weather), rebuild the
+    newest saved single-entry / cash lineup for this slate; if the new lineup projects min_gain+ points more than
+    the saved one does under the same projections, save it, write the DK upload file and report the swaps.
+    Players whose games have started stay locked. Returns None when the saved lineup is still within min_gain."""
+    if settings.contest not in ("se", "cash") or run is None or run.pool is None or not run.season:
+        return None
+    sets = storage.list_lineup_sets()
+    dg = run.slate.slate.draft_group_id if run.slate and run.slate.slate else None
+    sets = sets[(sets.season == run.season) & (sets.week == run.week) & (sets.draft_group_id.astype(str) == str(dg))]
+    if sets.empty:
+        return None
+    sid = int(sets.id.max())
+    d = storage.load_lineup_set(sid)
+    first = d["lineups"][0] if d["lineups"] else []
+    _, saved = storage.get_projection_run(d["projection_run_id"])
+    sk = saved.set_index("dk_id")
+    old_keys = [sk.at[x, "key"] for x in first if x in sk.index]
+    cur = run.pool.drop_duplicates("key").set_index("key")
+    if len(old_keys) != len(first) or any(k not in cur.index for k in old_keys):
+        return None
+    old_now = float(cur.loc[old_keys].proj.fillna(0).sum())
+    now = now or pd.Timestamp.now(tz="UTC")
+    started = pd.to_datetime(cur.start_utc.replace("", None), utc=True, errors="coerce") <= now
+    locks = [cur.at[k, "dk_id"] for k in old_keys if bool(started.get(k, False))]
+    opt = optimizer.OptSettings(min_salary=settings.min_salary, locks=locks, no_offense_vs_dst=settings.no_offense_vs_dst,
+                                **optimizer.preset(settings.contest))
+    out = build_lineups(run, opt)
+    res = out["result"]
+    if not res.lineups:
+        return None
+    new_proj = float(run.pool.set_index("dk_id").loc[res.lineups[0]].proj.sum())
+    if new_proj - old_now < min_gain:
+        return {"set_id": None, "gain": round(new_proj - old_now, 1), "kept": True}
+    name = f"{d['name'].split(' · ')[0]} · updated {pd.Timestamp.now(tz='America/New_York'):%a %-I:%M %p}"
+    saved_info = save_lineups(run, out, name, export_files=True)
+    new_keys = [run.pool.set_index("dk_id").at[x, "key"] for x in res.lineups[0]]
+    nm = cur.name
+    return {"set_id": saved_info.get("set_id"), "gain": round(new_proj - old_now, 1), "proj": round(new_proj, 1),
+            "out": [nm.get(k, k) for k in old_keys if k not in new_keys],
+            "in": [nm.get(k, k) for k in new_keys if k not in old_keys],
+            "files": [str(f) for f in saved_info.get("files", [])]}
 
 
 def auto_rebuild(run: WeekRun, settings: Settings, now=None) -> dict | None:

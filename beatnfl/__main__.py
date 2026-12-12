@@ -172,9 +172,22 @@ def cmd_gamecheck(a):
                 f"New DraftKings upload file saved in BeatNFL/exports — upload it (Edit Entries) before lock.")
     elif rb and rb.get("error"):
         msg += f" Couldn't rebuild automatically: {rb['error']}"
+    up = None
+    if not (rb and rb.get("set_id")) and getattr(s, "auto_update", True):
+        try:
+            up = pipeline.auto_update(r, s)          # latest news/weather: swap in a lineup 3+ pts better
+        except Exception as e:  # noqa: BLE001
+            msg += f" Lineup update check failed: {e}"
+    if up and up.get("set_id"):
+        msg += (f" Updated your lineup with the latest projections (+{up['gain']} pts): out {', '.join(up['out'])} → in "
+                f"{', '.join(up['in'])} (projects {up['proj']}). New DraftKings upload file in BeatNFL/exports — "
+                "upload it (Edit Entries) before lock.")
+    elif up and up.get("kept"):
+        msg += f" Your lineup is still within {3.0:g} pts of the best with the latest projections — kept."
     print(msg)
-    storage.log_status("Game-day check", "warn" if not out.empty else "ok", msg)
-    if a.notify and not out.empty:
+    changed = (not out.empty) or bool(up and up.get("set_id"))
+    storage.log_status("Game-day check", "warn" if changed else "ok", msg)
+    if a.notify and changed:
         schedule.notify("BeatNFL game-day check", msg, priority="high")
 
 
@@ -182,7 +195,10 @@ def cmd_refresh(a):
     """Morning refresh: slate, injuries, projections and lines saved, so the app is current when opened."""
     from . import pipeline, schedule, storage
     from .config import Settings
-    r = pipeline.run_week(Settings.load(), progress=lambda m: None)
+    import pandas as _pd
+    # Saves Odds API credits: the books' player lines only matter close to the games — skip them Mon–Thu mornings.
+    dow = _pd.Timestamp.now(tz="America/New_York").dayofweek          # Mon=0 … Sun=6
+    r = pipeline.run_week(Settings.load(), progress=lambda m: None, book_lines=dow >= 4)
     bad = [x for x in r.steps if x.status == "fail"]
     msg = (f"{r.season} week {r.week}: " + ("; ".join(f"{x.step} — {x.message[:120]}" for x in bad) if bad else
            f"{len(r.pool) if r.pool is not None else 0} players refreshed."))

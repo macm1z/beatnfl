@@ -71,6 +71,9 @@ Tabs: **This week** (pool and lineups) · **Ask** (questions in plain English, a
 - **Moves itself out of Downloads:** double-click *Install BeatNFL.command*; if the folder is in Downloads, Desktop or Documents it moves to your home folder as “BeatNFL App” (macOS blocks background jobs in those folders) and re-registers everything. Your data folder (~/BeatNFL) isn't touched.
 - **Always on** (sidebar → Always on · phone): the app runs from login and restarts itself if it stops.
 - **Morning refresh** every day 8:30 AM: slate, injuries, projections, lines.
+- **Wind** (5b): forecast wind at kickoff for outdoor stadiums (Open-Meteo, free). 10–14 mph and 15+ mph trim QB/WR/TE (and a little RB) projections by half of the 2015–2025 effect (15+ mph: QB −8.6%, WR −7.1%, TE −8.6%, RB −3.7% vs their average).
+- **Sunday 11:50 update**: re-projects with the latest news, injury list and wind; if a lineup projects 3+ points more than your saved single-entry/cash lineup, it's saved with a new DK upload file and you're alerted (Settings: Update my lineup with Sunday-morning news).
+- **Credit saver**: the morning refresh skips the sportsbook player lines Monday–Thursday.
 - **Sunday auto late swap** (single-entry / cash): when a player in your newest saved lineup is ruled out after inactives, the lineup is rebuilt without him (players already playing stay in), saved, the DK upload file written, and you're alerted.
 - **Phone alerts** through the free ntfy app (private topic; *Send test* in the sidebar).
 - **Phone access from anywhere** through Tailscale (private network between your devices — nothing exposed to the internet), with a PIN for any visit that isn't from the Mac.

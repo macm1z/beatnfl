@@ -341,6 +341,14 @@ with st.sidebar:
             if _ar != S.auto_rebuild:
                 S.auto_rebuild = bool(_ar)
                 S.save()
+            _au = st.checkbox("Update my lineup with Sunday-morning news (11:50 AM)", getattr(S, "auto_update", True),
+                              key="auto_up", help="Single-entry and cash: at 11:50 the app re-projects with the latest "
+                                                  "FantasyPros, Sleeper, sportsbook lines, injury list and wind. If a lineup "
+                                                  "projects 3+ points more than your saved one, it's saved with a new DK "
+                                                  "upload file and you're alerted.")
+            if _au != getattr(S, "auto_update", True):
+                S.auto_update = bool(_au)
+                S.save()
     offline = st.toggle("Offline mode (use cached data only)", False)
 
 # Games / Props / Picks follow the current NFL week automatically (rechecked every 10 minutes), unless you
@@ -468,7 +476,7 @@ with tab_week:
         names = {"dk_id": "dk_id", "name": "Player", "pos": "Pos", "team": "Team", "opp": "Opp", "salary": "Salary",
                  "injury": "Injury", "proj": "Combined", "value": "Pts/$1K", "proj_paid": "Yours",
                  "proj_sleeper": "Sleeper", "proj_model": "Model", "p_dk_floor": "Floor", "p_dk_ceiling": "Ceiling",
-                 "proj_lines_adj": "Book lines",
+                 "proj_lines_adj": "Book lines", "wind_mph": "Wind", "proj_weather_adj": "Weather",
                  "pct_rostered_yahoo": "Yahoo %"}
         w = (f"Yours {S.w_paid:.0%} · Sleeper {S.w_sleeper:.0%} · Model {S.w_model:.0%}" if not S.pos_weights else
              "tested per position: " + "; ".join(f"{ps} " + " ".join(
@@ -492,10 +500,13 @@ with tab_week:
                        "Each player gets his own range — boom-or-bust players have a wider one. Useful for tournaments.",
             "Book lines": "Points the sportsbooks' prop lines moved the Model number (already included in Model). "
                           "In the 2025 test, folding the lines in cut the model's average miss on unseen weeks.",
+            "Wind": "Forecast wind at kickoff (mph) for outdoor stadiums (Open-Meteo). Blank = indoor or no forecast yet.",
+            "Weather": "Points taken off Combined for wind: 10–14 mph and 15+ mph trims QBs, WRs and TEs most "
+                       "(half of the 2015–2025 effect; see Evidence). Already included in Combined.",
             "Injury": "Worst of DraftKings, Sleeper and Yahoo. Out / Doubtful / IR players are left out of lineups.",
             "Yahoo %": "Share of Yahoo leagues rostering the player.",
         }
-        view, cfg = tidy(pool, names, one=("Combined", "Yours", "Sleeper", "Model", "Floor", "Ceiling", "Book lines"), two=("Pts/$1K",), money=("Salary",),
+        view, cfg = tidy(pool, names, one=("Combined", "Yours", "Sleeper", "Model", "Floor", "Ceiling", "Book lines", "Wind", "Weather"), two=("Pts/$1K",), money=("Salary",),
                          ints=("Yahoo %",), helps=helps)
         view.insert(1, "Lock", view.dk_id.isin(ss.get("locks", [])))
         view.insert(2, "Exclude", view.dk_id.isin(ss.get("excludes", [])))
@@ -1626,6 +1637,10 @@ with tab_evidence:
         "than the betting line alone in every season tested.\n"
         "- **Game spreads and totals:** over many seasons the betting line is more accurate than the model, so the app "
         "doesn't recommend game bets.\n"
+        "- **Wind:** in 15+ mph wind, QBs, WRs and TEs score 7–9% below their average (2015–2025, outdoor games) and even "
+        "betting totals under-adjust — projections in windy outdoor games are trimmed by half that.\n"
+        "- **Sportsbook lines as a separate DFS source:** tested (weeks 7–13) and not used — they're already inside the "
+        "model, FantasyPros and Sleeper, and added nothing on their own.\n"
         "- **🎲 Simulate:** mixed so far — not proven better than simply taking the highest-projected lineup.\n"
         "- **How to use it:** small, equal-size bets on the Picks list; check prices are fresh before betting.")
     st.caption("Based on 2023–2026 tests with real sportsbook prices (about 10,000 props) and this season's live results. "
