@@ -348,6 +348,18 @@ def _offline_schedule(monkeypatch):
     monkeypatch.setattr(nflverse, "schedules", lambda *a, **k: _sched_fixture())
 
 
+def test_match_props_needs_forecast_for_this_game():
+    from beatnfl import research
+    props = pd.DataFrame({"player": ["Jaxon Smith-Njigba", "CeeDee Lamb"], "stat": ["rec_yds", "rec_yds"]})
+    # JSN's forecast was made against SF (week 12); Lamb's against SEA (this game)
+    fc = pd.DataFrame({"name": ["Jaxon Smith-Njigba", "CeeDee Lamb"], "team": ["SEA", "DAL"], "opp": ["SF", "SEA"],
+                       "p_rec_yds": [91.0, 70.0]})
+    m = research.match_props(props, fc, "SEA", "DAL")
+    assert np.isnan(m.model_pred.iloc[0]) and m.model_pred.iloc[1] == 70.0
+    fc_ok = fc.assign(opp=["DAL", "SEA"])
+    assert research.match_props(props, fc_ok, "SEA", "DAL").model_pred.notna().all()
+
+
 def test_week_events_keeps_only_that_weeks_games():
     from beatnfl import research
     mnf = {"id": "e1", "home_team": "Seattle Seahawks", "away_team": "Dallas Cowboys", "commence_time": "2026-12-08T01:15:00Z"}

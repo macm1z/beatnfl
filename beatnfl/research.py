@@ -199,10 +199,16 @@ def game_slips(gp: pd.DataFrame, raw_book: pd.DataFrame | None) -> list:
 
 
 def match_props(props: pd.DataFrame, fc: pd.DataFrame, home: str, away: str) -> pd.DataFrame:
-    """Attach model forecasts to prop quotes (player names matched within the two teams)."""
+    """Attach model forecasts to prop quotes (player names matched within the two teams). A forecast is only used
+    if it was made for THIS game — its opponent is the other team in the sportsbook's game. (v2.9.3: Monday night of
+    week 13 was priced with week-12 forecasts, made against week 12's opponents; names alone matched.)"""
     if props.empty:
         return props
-    f = fc[fc.team.isin([home, away])].assign(nn=lambda d: d.name.map(norm_name))
+    f = fc[fc.team.isin([home, away])]
+    if "opp" in f.columns:
+        want = f.team.map({home: away, away: home})
+        f = f[f.opp.isna() | (f.opp == want)]
+    f = f.assign(nn=lambda d: d.name.map(norm_name))
     f = f.drop_duplicates("nn", keep=False).set_index("nn")
     props = props.copy()
     props["nn"] = props.player.map(norm_name)
