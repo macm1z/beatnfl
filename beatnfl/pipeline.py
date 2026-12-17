@@ -121,10 +121,18 @@ def run_week(settings: Settings | None = None, *, salary_file: Path | bytes | No
         starts = pd.to_datetime(sl.players.start_utc.replace("", None), utc=True, errors="coerce").dropna()
         kept = sl.route == "saved"
         if len(starts) and starts.max() < pd.Timestamp.now(tz="UTC") - pd.Timedelta(hours=6 if kept else 0):
-            raise StepError("1. Slate", f"This salary file is for a slate that has already been played "
-                            f"(last game {starts.max().tz_convert('America/New_York'):%a %b %-d}).",
-                            "It is an old DKSalaries.csv — the app will not swap in a different week silently.",
-                            "Export this week's file from DraftKings (any NFL Classic contest → Export to CSV) and load it.")
+            last = starts.max().tz_convert('America/New_York')
+            if salary_file is not None or sl.route == "file":
+                raise StepError("1. Slate", f"This salary file is for a slate that has already been played (last game {last:%a %b %-d}).",
+                                "It is an old DKSalaries.csv — the app will not swap in a different week silently.",
+                                "Export this week's file from DraftKings (any NFL Classic contest → Export to CSV) and load it.")
+            raise StepError("1. Slate", f"Couldn't get this week's slate from DraftKings — the only one the app has is last "
+                            f"week's (last game {last:%a %b %-d}).",
+                            f"The DraftKings download failed or returned an old saved copy ({sl.fetched_note}). This usually "
+                            "means this computer couldn't reach draftkings.com (internet, VPN, network filter, or being "
+                            "outside the US), or DraftKings hasn't posted the new week yet.",
+                            "Open BeatNFL → Load data → Full refresh now. If it still fails, on DraftKings open any NFL Classic "
+                            "contest → Export to CSV, and drop DKSalaries.csv in BeatNFL/inbox (or upload it on Load data).")
         if len(starts) and starts.min() < pd.Timestamp.now(tz="UTC"):
             sl.warnings.append("Some games on this slate have already started — locked players are still in the pool.")
         msg = (f"{sl.slate.label if sl.slate else ''} — {len(sl.players)} players, {sl.players.game.nunique()} games "
